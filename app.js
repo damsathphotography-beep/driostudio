@@ -871,7 +871,7 @@
     document.getElementById('smsStep1Box').classList.add('hidden');
     document.getElementById('customerSignupForm').classList.remove('hidden');
     document.getElementById('otpTargetPhone').textContent = formattedPhone;
-    document.getElementById('otpDemoHint').textContent = 'Check your WhatsApp for the 6-digit code.';
+    document.getElementById('otpDemoHint').textContent = '';
     document.getElementById('signupOtpInput').value = '';
     document.getElementById('signupOtpInput').focus();
     showToast(`Sending WhatsApp code to ${formattedPhone}...`);
