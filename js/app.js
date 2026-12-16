@@ -20,6 +20,65 @@
 
   const VALID_PAGES = ['home', 'shoots', 'buy', 'rent', 'prints', 'packages', 'control-panel'];
 
+  let firebaseApp = null;
+  let firebaseAuth = null;
+  let firestoreDb = null;
+
+  function initFirebaseServices() {
+    const cfg = window.DRIO_CONFIG?.firebaseConfig;
+    if (!cfg || !cfg.apiKey || !window.firebase) return;
+    try {
+      firebaseApp = window.firebase.apps.length
+        ? window.firebase.app()
+        : window.firebase.initializeApp(cfg);
+      firebaseAuth = window.firebase.auth();
+      firestoreDb = window.firebase.firestore();
+    } catch (err) {
+      console.warn('Firebase init notice:', err);
+    }
+  }
+
+  async function syncRecordToFirestore(collectionName, docId, data) {
+    if (!firestoreDb || !docId) return;
+    try {
+      await firestoreDb.collection(collectionName).doc(String(docId)).set(
+        {
+          ...data,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn(`Firestore ${collectionName} sync skipped:`, err);
+    }
+  }
+
+  function toGreenApiChatId(phoneOrWa) {
+    const digits = String(phoneOrWa || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('94')) return `${digits}@c.us`;
+    if (digits.startsWith('0') && digits.length === 10) return `94${digits.slice(1)}@c.us`;
+    return `${digits}@c.us`;
+  }
+
+  async function sendGreenApiWhatsApp(chatId, message) {
+    const g = window.DRIO_CONFIG?.greenApi;
+    const instanceId = g?.idInstance || '710722856019';
+    const tokenInstance = (g?.apiTokenInstance || '9c298913e5c74987acb1a2a0ceb35b3517bc7d38f7994b8692').trim();
+    if (!instanceId || !tokenInstance || !chatId) return false;
+    const endpoint = `${g?.apiBaseUrl || 'https://api.green-api.com'}/waInstance${instanceId}/sendMessage/${tokenInstance}`;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId, message })
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
   const formatLocalISO = (d) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -781,6 +840,11 @@
     state.pendingSmsOtp = otp;
     state.pendingSmsPhone = formattedPhone;
 
+    sendGreenApiWhatsApp(
+      toGreenApiChatId(formattedPhone),
+      `DRIO Studio verification code: ${otp}`
+    );
+
     document.getElementById('smsStep1Box').classList.add('hidden');
     document.getElementById('customerSignupForm').classList.remove('hidden');
     document.getElementById('otpTargetPhone').textContent = formattedPhone;
@@ -842,7 +906,6 @@
       document.getElementById('editProfileAddress').value = c.address || '';
       document.getElementById('editProfilePostal').value = c.postalCode || '';
 
-      // Show Studio Manager ONLY inside Sandaru's logged-in owner profile!
       const ownerMatch = isOwnerEmail(c.email) || isOwnerEmail(c.contactIdentifier);
       ownerCtrlBtn.classList.toggle('hidden', !ownerMatch);
 
@@ -923,8 +986,8 @@
     state.currentCustomer = customer;
     localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
     localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(customer));
+    syncRecordToFirestore('customers', customer.customerId, customer);
 
-    // Sends Welcome Confirmation Email to customer via Apps Script MailApp
     sendToGoogleSheet({
       recordType: 'CUSTOMER_SIGNUP',
       customerId: customer.customerId,
@@ -1335,6 +1398,7 @@
   function saveOrderLocally(record) {
     state.orders.unshift(record);
     localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders.slice(0, 200)));
+    syncRecordToFirestore('orders', record.orderId, record);
     renderAdminOrders();
   }
 
@@ -1384,7 +1448,6 @@
       }
     }
 
-    // Save Rental NIC & ID photo onto customer record if signed in, or create a rental verification record
     if (hasRent) {
       if (state.currentCustomer) {
         const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
@@ -1394,6 +1457,7 @@
           state.currentCustomer = state.customers[idx];
           localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
           localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
+          syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
           renderAdminCustomers();
         }
       } else {
@@ -1412,6 +1476,7 @@
         };
         state.customers.unshift(guestCust);
         localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+        syncRecordToFirestore('customers', guestCust.customerId, guestCust);
         renderAdminCustomers();
       }
     }
@@ -1595,14 +1660,12 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 800, 600);
 
-    // Subtle studio rim ring
     ctx.strokeStyle = 'rgba(245, 196, 81, 0.35)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(400, 260, 140, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Minimalist camera glyph
     ctx.fillStyle = '#141720';
     ctx.strokeStyle = '#f5c451';
     ctx.lineWidth = 4;
@@ -1750,6 +1813,7 @@
     if (idx === -1) return;
     state.customers[idx].accountStatus = status;
     localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+    syncRecordToFirestore('customers', customerId, state.customers[idx]);
     syncCustomerToUI();
     renderAdminCustomers();
     showToast(`Account ${state.customers[idx].fullName} marked as ${status}.`);
@@ -2010,7 +2074,6 @@
 
   /* ==================== EVENT BINDINGS ==================== */
   function bindEvents() {
-    // Page Navigation
     document.addEventListener('click', (e) => {
       const navEl = e.target.closest('[data-nav-page]');
       if (!navEl) return;
@@ -2022,12 +2085,10 @@
       navigateToPage(resolveInitialPage(), false);
     });
 
-    // Mobile Menu
     document.getElementById('mobileMenuBtn').addEventListener('click', () => {
       document.getElementById('mobileNav').classList.toggle('open');
     });
 
-    // Theme & Language Switchers
     document.querySelectorAll('.theme-btn').forEach((btn) => {
       btn.addEventListener('click', () => applyTheme(btn.dataset.themeChoice));
     });
@@ -2035,7 +2096,6 @@
       btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
     });
 
-    // Smart Auth Modal (Sign Up / Log In / Profile Edit / Go to Control Panel)
     const openAuthModal = () => {
       syncCustomerToUI();
       document.getElementById('authModal').classList.remove('hidden');
@@ -2077,8 +2137,30 @@
     });
 
     document.querySelectorAll('[data-social-signup]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.signupProvider = btn.dataset.socialSignup;
+      btn.addEventListener('click', async () => {
+        const providerName = btn.dataset.socialSignup;
+        state.signupProvider = providerName;
+
+        if (firebaseAuth) {
+          try {
+            const provider =
+              providerName === 'Facebook'
+                ? new window.firebase.auth.FacebookAuthProvider()
+                : new window.firebase.auth.GoogleAuthProvider();
+            const result = await firebaseAuth.signInWithPopup(provider);
+            const user = result.user;
+            if (user) {
+              document.getElementById('socialEmailOrFbInput').value = user.email || user.displayName || '';
+              document.getElementById('socialFullNameInput').value = user.displayName || '';
+              showToast(`${providerName} account verified (${user.email || user.displayName}). Complete details below.`);
+            }
+          } catch (err) {
+            if (err.code !== 'auth/popup-closed-by-user') {
+              showToast(`Enter ${providerName} details below to continue.`);
+            }
+          }
+        }
+
         document.getElementById('smartAccountChooser').classList.remove('hidden');
         renderSmartAccountChooser();
       });
@@ -2103,7 +2185,6 @@
     document.getElementById('customerSignupForm').addEventListener('submit', handleCustomerSignup);
     document.getElementById('customerLoginForm').addEventListener('submit', handleCustomerLogin);
 
-    // Profile Avatar Drag & Drop + Profile Edit Save
     setupDropzone('profileAvatarDropzone', 'profileAvatarFile', async (file) => {
       if (!state.currentCustomer) return;
       try {
@@ -2113,6 +2194,7 @@
         if (idx !== -1) state.customers[idx].avatarPhoto = dataUrl;
         localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
         localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
+        syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
         syncCustomerToUI();
         renderAdminCustomers();
         showToast('Profile photo updated!');
@@ -2134,6 +2216,7 @@
       if (idx !== -1) state.customers[idx] = state.currentCustomer;
       localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
       localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
+      syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
       syncCustomerToUI();
       renderAdminCustomers();
       showToast('Profile details saved!');
@@ -2158,11 +2241,13 @@
       state.currentCustomer = null;
       state.pendingCheckoutIdPhoto = '';
       localStorage.removeItem(STORAGE_KEYS.CURRENT_CUSTOMER);
+      if (firebaseAuth) {
+        firebaseAuth.signOut().catch(() => {});
+      }
       syncCustomerToUI();
       showToast('Logged out.');
     });
 
-    // Rental ID Drag & Drop in Order Drawer
     setupDropzone('custIdDropzone', 'custIdPhotoFile', async (file) => {
       try {
         const dataUrl = await compressImageFile(file, 720, 0.78);
@@ -2175,7 +2260,6 @@
       }
     });
 
-    // Portfolio Filters & Click
     document.getElementById('portfolioFilters').addEventListener('click', (e) => {
       const btn = e.target.closest('.pill-btn');
       if (!btn) return;
@@ -2189,7 +2273,6 @@
       if (card) openLightbox(card.dataset.shotId);
     });
 
-    // Client Comments Drag & Drop (Photo or Video) + Post
     setupDropzone('commentMediaDropzone', 'commentMediaFile', async (file) => {
       const preview = document.getElementById('commentMediaPreview');
       try {
@@ -2227,11 +2310,13 @@
       };
 
       state.customComments.unshift(commentObj);
-      // Persist comments (omit oversized unpersisted video blob URLs from localStorage)
       const persistList = state.customComments
         .filter((c) => !(c.mediaType === 'video' && String(c.mediaSrc).startsWith('blob:')))
         .slice(0, 60);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_COMMENTS, JSON.stringify(persistList));
+      if (commentObj.mediaType !== 'video' || !String(commentObj.mediaSrc).startsWith('blob:')) {
+        syncRecordToFirestore('comments', commentObj.id, commentObj);
+      }
 
       state.pendingCommentMedia = null;
       document.getElementById('commentMediaPreview').classList.add('hidden');
@@ -2242,7 +2327,6 @@
       showToast('Thank you! Your comment is live.');
     });
 
-    // Buy Page Filters & Search
     document.getElementById('buyCategoryFilters').addEventListener('click', (e) => {
       const btn = e.target.closest('.chip-btn');
       if (!btn) return;
@@ -2260,7 +2344,6 @@
       if (btn) addToCart(btn.dataset.addId, 'buy');
     });
 
-    // Rent Page Filters, Search, Quick Durations & Date Pickers
     document.getElementById('rentCategoryFilters').addEventListener('click', (e) => {
       const btn = e.target.closest('.chip-btn');
       if (!btn) return;
@@ -2298,7 +2381,6 @@
       handleDateChange(state.rentDates.start, e.target.value);
     });
 
-    // Prints Page
     document.getElementById('printsTabSwitch').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-prints-tab]');
       if (btn) applyPrintsSubTab(btn.dataset.printsTab);
@@ -2321,7 +2403,6 @@
       if (btn) addFrameToBag(btn.dataset.addFrame);
     });
 
-    // Order Drawer
     document.getElementById('openBagBtn').addEventListener('click', openBagDrawer);
     document.getElementById('floatingBagPill').addEventListener('click', openBagDrawer);
     document.getElementById('closeBagBtn').addEventListener('click', closeBagDrawer);
@@ -2339,7 +2420,6 @@
 
     document.getElementById('checkoutForm').addEventListener('submit', handleOrderSubmit);
 
-    // Packages & Lightbox
     document.getElementById('packagesGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('.book-pkg-btn');
       if (btn) openShootModal(btn.dataset.pkgName, btn.dataset.pkgPrice);
@@ -2356,7 +2436,6 @@
     });
     document.getElementById('shootBookingForm').addEventListener('submit', handleShootBookingSubmit);
 
-    // Copy Address
     document.querySelectorAll('[data-copy-target]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const text = document.getElementById(btn.dataset.copyTarget)?.textContent || '';
@@ -2368,8 +2447,6 @@
         }
       });
     });
-
-    // Dedicated Owner Control Panel Page (Accessed from Owner Profile -> Studio Manager)
 
     document.getElementById('adminLoginForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2424,7 +2501,6 @@
       });
     });
 
-    // Customer Actions: Details / Approve / Ban
     document.getElementById('adminCustomersTbody').addEventListener('click', (e) => {
       const detBtn = e.target.closest('[data-cust-detail]');
       if (detBtn) return openCustomerDetailsModal(detBtn.dataset.custDetail);
@@ -2440,7 +2516,6 @@
       document.getElementById('customerDetailsModal').classList.add('hidden');
     });
 
-    // Owner Drag & Drop Uploads (Gallery, Gear, Frames)
     setupDropzone('newPhotoDropzone', 'newPhotoFile', async (file) => {
       state.pendingPhotoUpload = await compressImageFile(file, 1000, 0.8);
       document.getElementById('newPhotoFileStatus').textContent = `Uploaded: ${file.name} ✅`;
@@ -2461,7 +2536,6 @@
 
     document.getElementById('generateAiGearImgBtn').addEventListener('click', handleAiGearGenerate);
 
-    // Add Gallery Photo
     document.getElementById('quickAddPhotoForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const imageSrc = state.pendingPhotoUpload || document.getElementById('newPhotoImage').value.trim();
@@ -2480,6 +2554,7 @@
       };
       state.customPortfolio.unshift(newShot);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_PORTFOLIO, JSON.stringify(state.customPortfolio));
+      syncRecordToFirestore('portfolio', newShot.id, newShot);
       state.pendingPhotoUpload = '';
       document.getElementById('newPhotoFileStatus').textContent = 'No file chosen yet';
       renderPortfolio();
@@ -2488,7 +2563,6 @@
       showToast(`Uploaded "${newShot.title}" to Gallery!`);
     });
 
-    // Add Buy/Rent Gear
     document.getElementById('quickAddGearForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const buyPrice = Number(document.getElementById('newGearBuyPrice').value || 0);
@@ -2528,6 +2602,7 @@
       };
       state.customGear.unshift(newProduct);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_GEAR, JSON.stringify(state.customGear));
+      syncRecordToFirestore('products', newProduct.id, newProduct);
       state.pendingGearUpload = '';
       document.getElementById('newGearFileStatus').textContent = 'Or generate one with AI below';
       document.getElementById('aiGearPreviewWrap').classList.add('hidden');
@@ -2538,7 +2613,6 @@
       showToast(`Added "${newProduct.name}" to Store/Rent!`);
     });
 
-    // Thank You Prices & Add Frame
     document.getElementById('updateThankYouPricesForm').addEventListener('submit', (e) => {
       e.preventDefault();
       state.tyOverrides = {
@@ -2547,6 +2621,7 @@
         creationFee: Number(document.getElementById('editTyCreationFee').value || 600)
       };
       localStorage.setItem(STORAGE_KEYS.TY_OVERRIDES, JSON.stringify(state.tyOverrides));
+      syncRecordToFirestore('config', 'thankYouOverrides', state.tyOverrides);
       renderThankYouSizeButtons();
       updateThankYouSummaryUI();
       showToast('Updated Thank You Card prices!');
@@ -2569,6 +2644,7 @@
       };
       state.customFrames.unshift(newFrame);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_FRAMES, JSON.stringify(state.customFrames));
+      syncRecordToFirestore('frames', newFrame.id, newFrame);
       state.pendingFrameUpload = '';
       document.getElementById('newFrameFileStatus').textContent = 'Optional';
       renderFrames();
@@ -2577,7 +2653,6 @@
       showToast(`Added "${newFrame.name}"!`);
     });
 
-    // Delete / Remove Buttons in Owner Lists
     document.getElementById('adminGalleryList').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-del-shot]');
       if (btn) deleteCatalogItem('portfolio', btn.dataset.delShot);
@@ -2595,7 +2670,6 @@
       if (btn) deleteCatalogItem('frames', btn.dataset.delFrame);
     });
 
-    // Sync, CSV & Restore Defaults
     document.getElementById('saveWebhookBtn').addEventListener('click', () => {
       const val = document.getElementById('webhookUrlInput').value.trim();
       localStorage.setItem(STORAGE_KEYS.WEBHOOK, val);
@@ -2655,7 +2729,6 @@
     document.getElementById('exportCsvBtn').addEventListener('click', exportOrdersCsv);
     document.getElementById('exportCustomersCsvBtn').addEventListener('click', exportCustomersCsv);
 
-    // Escape closes modals/drawer
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeBagDrawer();
@@ -2746,6 +2819,7 @@
 
   /* ==================== INIT ==================== */
   function init() {
+    initFirebaseServices();
     document.getElementById('currentYear').textContent = new Date().getFullYear();
     if (!state.rentDates.start || !state.rentDates.end || state.rentDates.end <= state.rentDates.start) {
       const start = state.rentDates.start || todayISO();

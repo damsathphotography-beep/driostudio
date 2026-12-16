@@ -1,7 +1,7 @@
 /**
  * DRIO Studio — Central Configuration & Catalog Data
- * Edit studio contact info, Google Sheet Webhook URL (silent background sync),
- * Portfolio items, Store/Rent Gear, Photo Frames, Thank You Cards, and Packages.
+ * Edit studio contact info, Firebase config, Green-API settings,
+ * Google Sheet Webhook URL, Portfolio, Store/Rent Gear, Frames, Cards & Packages.
  */
 
 window.DRIO_CONFIG = {
@@ -20,8 +20,25 @@ window.DRIO_CONFIG = {
   mapQueryUrl: 'https://www.google.com/maps/search/?api=1&query=Panamura+Embilipitiya+Sri+Lanka',
   currency: 'LKR',
   adminPin: '2027Drio',
-  // Paste your deployed Google Apps Script Web App URL (/exec) below for silent background logging:
-  googleSheetWebhookUrl: ''
+  // Deployed Google Apps Script Web App URL (/exec) for silent background logging:
+  googleSheetWebhookUrl:
+    'https://script.google.com/macros/s/AKfycbxBkTzsMR21WoAhz9R_xS6lwUud6pE_3IBsO5xYp7XKXCrh_m_Z-ZNpjduwqZIxhJYt5Q/exec',
+  // Firebase Web Configuration
+  firebaseConfig: {
+    apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
+    authDomain: 'drio-studio.firebaseapp.com',
+    projectId: 'drio-studio',
+    storageBucket: 'drio-studio.firebasestorage.app',
+    messagingSenderId: '633258501025',
+    appId: '1:633258501025:web:a8a4adbda3167476fc61e0',
+    measurementId: 'G-T41VCKEDWS'
+  },
+  // Green-API WhatsApp Configuration (add apiTokenInstance when ready to send live WhatsApp OTPs)
+  greenApi: {
+    idInstance: '710722856019',
+    apiTokenInstance: '',
+    apiBaseUrl: 'https://api.green-api.com'
+  }
 };
 
 window.DRIO_THANKYOU_CONFIG = {
