@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DRIO Studio | Photography, Camera Store, Rentals &amp; Frames — Embilipitiya</title>
+  <meta
+    name="description"
+    content="DRIO Studio in Panamura, Embilipitiya — Wedding & Studio Photography, Photo Frames, Thank You Cards, plus Camera, Lens, Flash & Studio Light Sales and Rentals."
+  />
+  <link rel="icon" type="image/png" href="assets/images/drio-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-glow ambient-glow--top" aria-hidden="true"></div>
+
+  <!-- Christmas Flying Santa Sleigh + Corner Trees SVG Art -->
+  <div class="xmas-decor-layer" id="xmasDecorLayer" aria-hidden="true">
+    <div class="xmas-santa-track">
+      <svg class="xmas-santa-svg" viewBox="0 0 260 64" fill="none">
+        <!-- Sleigh & Santa -->
+        <path d="M18 48 C34 55, 76 55, 92 42 L84 42 C74 49, 36 49, 24 44 Z" fill="#b91c1c"/>
+        <path d="M22 30 L78 30 L72 46 L28 46 Z" fill="#dc2626"/>
+        <path d="M20 28 L80 28 L80 32 L20 32 Z" fill="#f59e0b"/>
+        <!-- Santa -->
+        <circle cx="46" cy="21" r="7" fill="#fde68a"/>
+        <path d="M38 24 C40 31, 52 31, 54 24 Z" fill="#ffffff"/>
+        <path d="M39 17 L46 6 L53 17 Z" fill="#dc2626"/>
+        <circle cx="46" cy="5" r="2.6" fill="#ffffff"/>
+        <!-- Gift Sack -->
+        <circle cx="66" cy="24" r="7.5" fill="#15803d"/>
+        <!-- Reins -->
+        <path d="M78 28 Q125 38 175 26" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="3 2"/>
+        <!-- Reindeer 1 -->
+        <ellipse cx="145" cy="34" rx="13" ry="6.5" fill="#92400e"/>
+        <circle cx="158" cy="25" r="4.5" fill="#92400e"/>
+        <circle cx="162" cy="24" r="1.8" fill="#ef4444"/>
+        <path d="M156 20 L153 13 M159 20 L163 13" stroke="#78350f" stroke-width="1.5"/>
+        <path d="M137 39 L132 49 M152 39 L158 49" stroke="#78350f" stroke-width="2"/>
+        <!-- Lead Reindeer -->
+        <ellipse cx="198" cy="30" rx="14" ry="7" fill="#b45309"/>
+        <circle cx="212" cy="21" r="4.8" fill="#b45309"/>
+        <circle cx="217" cy="20" r="2.2" fill="#ef4444"/>
+        <path d="M210 16 L206 8 M213 16 L218 9" stroke="#78350f" stroke-width="1.6"/>
+        <path d="M190 35 L184 46 M206 35 L213 46" stroke="#78350f" stroke-width="2"/>
+        <!-- Magic Dust -->
+        <circle cx="10" cy="40" r="2" fill="#f5c451" opacity="0.8"/>
+        <circle cx="4" cy="34" r="1.4" fill="#f5c451" opacity="0.6"/>
+        <circle cx="15" cy="31" r="1.6" fill="#ffffff" opacity="0.7"/>
+      </svg>
+    </div>
+
+    <svg class="xmas-tree-corner xmas-tree-corner--left" viewBox="0 0 110 140" fill="none">
+      <rect x="48" y="114" width="14" height="22" rx="2" fill="#78350f"/>
+      <polygon points="55,14 22,58 88,58" fill="#15803d"/>
+      <polygon points="55,40 16,88 94,88" fill="#166534"/>
+      <polygon points="55,68 10,118 100,118" fill="#14532d"/>
+      <polygon points="55,2 59,12 69,12 61,18 64,28 55,22 46,28 49,18 41,12 51,12" fill="#f5c451"/>
+      <circle cx="44" cy="52" r="3.5" fill="#ef4444"/>
+      <circle cx="68" cy="64" r="3.5" fill="#f5c451"/>
+      <circle cx="38" cy="82" r="3.5" fill="#38bdf8"/>
+      <circle cx="64" cy="102" r="3.5" fill="#ef4444"/>
+      <circle cx="42" cy="106" r="3.5" fill="#f5c451"/>
+    </svg>
+
+    <svg class="xmas-tree-corner xmas-tree-corner--right" viewBox="0 0 110 140" fill="none">
+      <rect x="48" y="114" width="14" height="22" rx="2" fill="#78350f"/>
+      <polygon points="55,14 22,58 88,58" fill="#15803d"/>
+      <polygon points="55,40 16,88 94,88" fill="#166534"/>
+      <polygon points="55,68 10,118 100,118" fill="#14532d"/>
+      <polygon points="55,2 59,12 69,12 61,18 64,28 55,22 46,28 49,18 41,12 51,12" fill="#f5c451"/>
+      <circle cx="62" cy="50" r="3.5" fill="#f5c451"/>
+      <circle cx="42" cy="70" r="3.5" fill="#ef4444"/>
+      <circle cx="72" cy="86" r="3.5" fill="#38bdf8"/>
+      <circle cx="46" cy="104" r="3.5" fill="#ef4444"/>
+      <circle cx="70" cy="108" r="3.5" fill="#f5c451"/>
+    </svg>
+  </div>
+
+  <!-- Navigation Header: Left (2-Line Brand), Center (Nav), Right (Account/Order), Far Right (Lang + Theme) -->
+  <header class="site-header" id="siteHeader">
+    <div class="header-shell">
+      <a href="#home" class="brand-link" data-nav-page="home" aria-label="DRIO Studio Home">
+        <img src="assets/images/drio-logo.png" alt="DRIO Studio Logo" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-name">DRIO<br />STUDIO</span>
+          <span class="brand-loc">Panamura • Embilipitiya</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#home" data-nav-page="home" class="active" data-i18n="navHome">Home</a>
+        <a href="#shoots" data-nav-page="shoots" data-i18n="navPortfolio">Shoots</a>
+        <a href="#buy" data-nav-page="buy" data-i18n="navBuy">Buy Gear</a>
+        <a href="#rent" data-nav-page="rent" data-i18n="navRent">Rent Gear</a>
+        <a href="#prints" data-nav-page="prints" data-i18n="navPrints">Frames &amp; Cards</a>
+        <a href="#packages" data-nav-page="packages" data-i18n="navPackages">Packages</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="auth-trigger" id="openAuthBtn" aria-label="Account Sign Up or Log In">
+          <img id="headerProfileAvatar" src="" alt="" class="header-avatar hidden" />
+          <span id="headerProfileEmoji" aria-hidden="true">👤</span>
+          <span class="auth-trigger-label" id="authHeaderLabel">Account</span>
+        </button>
+
+        <button type="button" class="bag-trigger" id="openBagBtn" aria-label="Open Order">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span class="bag-trigger-label" data-i18n="cartBtn">Order</span>
+          <span class="bag-count" id="bagCountBadge">0</span>
+        </button>
+
+        <!-- Far Right Edge: Language + Theme -->
+        <div class="header-edge-toggles">
+          <div class="lang-switch" role="group" aria-label="Language Switch">
+            <button type="button" class="lang-btn active" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="si">සිං</button>
+          </div>
+
+          <div class="theme-switch" role="group" aria-label="Theme Switch">
+            <button type="button" class="theme-btn active" data-theme-choice="light" title="Light Theme" aria-label="Light Theme">
+              <span aria-hidden="true">☀️</span>
+              <span class="theme-btn-text">Light</span>
+            </button>
+            <button type="button" class="theme-btn" data-theme-choice="dark" title="Dark Theme" aria-label="Dark Theme">
+              <span aria-hidden="true">🌙</span>
+              <span class="theme-btn-text">Dark</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Drawer -->
+    <div class="mobile-nav" id="mobileNav">
+      <a href="#home" data-nav-page="home" data-i18n="navHome">Home</a>
+      <a href="#shoots" data-nav-page="shoots" data-i18n="navPortfolio">Shoots</a>
+      <a href="#buy" data-nav-page="buy" data-i18n="navBuy">Buy Gear</a>
+      <a href="#rent" data-nav-page="rent" data-i18n="navRent">Rent Gear</a>
+      <a href="#prints" data-nav-page="prints" data-i18n="navPrints">Frames &amp; Cards</a>
+      <a href="#packages" data-nav-page="packages" data-i18n="navPackages">Packages</a>
+      <button type="button" class="mobile-nav-auth-btn" id="mobileAuthBtn">👤 Sign Up / Log In / Profile</button>
+    </div>
+
+    <!-- Delicate Christmas Fairy Lights Garland -->
+    <div class="xmas-garland-bar" aria-hidden="true">
+      <svg class="xmas-lights-svg" viewBox="0 0 1200 22" preserveAspectRatio="none">
+        <path d="M0,4 Q60,16 120,4 T240,4 T360,4 T480,4 T600,4 T720,4 T840,4 T960,4 T1080,4 T1200,4" fill="none" stroke="rgba(22,163,74,0.45)" stroke-width="1.4" />
+        <circle cx="60" cy="10" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="120" cy="4" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="180" cy="10" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="240" cy="4" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="300" cy="10" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="360" cy="4" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="420" cy="10" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="480" cy="4" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="540" cy="10" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="600" cy="4" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="660" cy="10" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="720" cy="4" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="780" cy="10" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="840" cy="4" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="900" cy="10" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="960" cy="4" r="3.4" class="xmas-bulb xmas-bulb--red" />
+        <circle cx="1020" cy="10" r="3.4" class="xmas-bulb xmas-bulb--gold" />
+        <circle cx="1080" cy="4" r="3.4" class="xmas-bulb xmas-bulb--green" />
+        <circle cx="1140" cy="10" r="3.4" class="xmas-bulb xmas-bulb--red" />
+      </svg>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ==================== PAGE 1: HOME (SUMMARY + LARGE OWNER CARD) ==================== -->
+    <section class="page-view active" data-page="home">
+      <div class="hero-section">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <div class="hero-badges-row">
+              <div class="hero-badge">
+                <span class="pulse-dot"></span>
+                <span data-i18n="heroBadge">Embilipitiya • Panamura</span>
+              </div>
+              <div class="xmas-pill">
+                <span aria-hidden="true">🎄</span>
+                <span>Season’s Greetings</span>
+              </div>
+            </div>
+
+            <h1 class="hero-title">
+              <span data-i18n="heroTitle1">Capture Stories.</span>
+              <span class="accent-text" data-i18n="heroTitle2">Equip Every Frame.</span>
+            </h1>
+
+            <p class="hero-desc" data-i18n="heroDesc">
+              Signature wedding, pre-shoot &amp; portrait photography, photo framing, custom thank you cards, plus pro cameras, lenses, flashes &amp; lights to buy or rent.
+            </p>
+
+            <div class="hero-cta-group">
+              <a href="#buy" data-nav-page="buy" class="btn btn-primary" data-i18n="heroCtaBuy">
+                Buy Camera Gear
+              </a>
+              <a href="#rent" data-nav-page="rent" class="btn btn-outline" data-i18n="heroCtaRent">
+                Rent Pro Gear
+              </a>
+              <a href="#prints" data-nav-page="prints" class="btn btn-outline" data-i18n="heroCtaPrints">
+                Frames &amp; Thank You Cards
+              </a>
+            </div>
+
+            <div class="hero-stats">
+              <div class="stat-item">
+                <strong>350+</strong>
+                <span data-i18n="statShoots">Shoots Captured</span>
+              </div>
+              <div class="stat-divider"></div>
+              <div class="stat-item">
+                <strong>Buy &amp; Rent</strong>
+                <span data-i18n="statGear">Separate Store &amp; Rental</span>
+              </div>
+              <div class="stat-divider"></div>
+              <div class="stat-item">
+                <strong>077 581 8552</strong>
+                <span data-i18n="statSupport">Direct WhatsApp Orders</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <!-- Jaunty Santa Hat SVG Accent -->
+            <svg class="xmas-santa-hat" viewBox="0 0 80 72" fill="none" aria-hidden="true">
+              <path d="M12 52 C18 22, 44 8, 66 18 C54 24, 52 38, 60 52 Z" fill="#dc2626"/>
+              <circle cx="67" cy="19" r="7" fill="#ffffff"/>
+              <rect x="8" y="48" width="56" height="14" rx="7" fill="#ffffff"/>
+            </svg>
+
+            <div class="hero-frame">
+              <img
+                src="assets/images/hero-studio.jpg"
+                alt="DRIO Studio Interior Camera and Lighting Setup"
+                class="hero-img"
+              />
+              <div class="hero-frame-overlay">
+                <img src="assets/images/drio-logo.png" alt="DRIO Studio" class="hero-overlay-logo" />
+                <div class="hero-frame-meta">
+                  <span>898, 5th Mile Post, Panamura</span>
+                  <a href="https://wa.me/94775818552" target="_blank" rel="noopener">
+                    WhatsApp 077 581 8552 ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section home-summary-section">
+        <div class="container">
+          <div class="section-header centered">
+            <span class="eyebrow" data-i18n="homeSummaryEyebrow">EXPLORE DRIO STUDIO</span>
+            <h2 class="section-title" data-i18n="homeSummaryTitle">Everything You Need, One Tap Away</h2>
+            <p class="section-subtitle" data-i18n="homeSummarySub">
+              Pick a service below to open its dedicated page cleanly.
+            </p>
+          </div>
+
+          <div class="summary-grid">
+            <a href="#shoots" data-nav-page="shoots" class="summary-card">
+              <div class="summary-thumb">
+                <img src="assets/images/portfolio-wedding.jpg" alt="Photoshoot Portfolio" loading="lazy" />
+                <span class="summary-pill">Gallery &amp; Reviews</span>
+              </div>
+              <div class="summary-body">
+                <h3>Photoshoot Gallery &amp; Reviews</h3>
+                <p>Weddings, pre-shoots, portraits &amp; customer photo/video comments.</p>
+                <span class="summary-link">View Shoots &amp; Comments →</span>
+              </div>
+            </a>
+
+            <a href="#buy" data-nav-page="buy" class="summary-card">
+              <div class="summary-thumb">
+                <img src="assets/images/gear-camera.jpg" alt="Buy Camera Gear" loading="lazy" />
+                <span class="summary-pill summary-pill--buy">Buy Store</span>
+              </div>
+              <div class="summary-body">
+                <h3>Buy Cameras &amp; Gear</h3>
+                <p>Purchase cameras, lenses, Godox flashes, batteries, tripods &amp; studio lights.</p>
+                <span class="summary-link">Open Buy Store →</span>
+              </div>
+            </a>
+
+            <a href="#rent" data-nav-page="rent" class="summary-card">
+              <div class="summary-thumb">
+                <img src="assets/images/gear-lens.jpg" alt="Rent Camera Gear" loading="lazy" />
+                <span class="summary-pill summary-pill--rent">Rent Hub</span>
+              </div>
+              <div class="summary-body">
+                <h3>Rent Pro Gear</h3>
+                <p>1-Day, 3-Day, 5-Day &amp; 7-Day camera, lens, flash &amp; light rentals.</p>
+                <span class="summary-link">Open Rent Page →</span>
+              </div>
+            </a>
+
+            <a href="#prints" data-nav-page="prints" class="summary-card">
+              <div class="summary-thumb">
+                <img src="assets/images/portfolio-portrait.jpg" alt="Photo Frames and Thank You Cards" loading="lazy" />
+                <span class="summary-pill">Print Lab</span>
+              </div>
+              <div class="summary-body">
+                <h3>Photo Frames &amp; Thank You Cards</h3>
+                <p>5×7 (Rs. 70) &amp; 6×8 (Rs. 80) Thank You Cards + Custom Framing in all sizes.</p>
+                <span class="summary-link">Customize &amp; Order →</span>
+              </div>
+            </a>
+
+            <a href="#packages" data-nav-page="packages" class="summary-card">
+              <div class="summary-thumb">
+                <img src="assets/images/gear-lighting.jpg" alt="Shoot Packages & Studio Contact" loading="lazy" />
+                <span class="summary-pill">Booking</span>
+              </div>
+              <div class="summary-body">
+                <h3>Shoot Packages &amp; Studio Info</h3>
+                <p>Wedding &amp; Studio packages, Panamura studio hours, map &amp; WhatsApp hotline.</p>
+                <span class="summary-link">View Packages →</span>
+              </div>
+            </a>
+          </div>
+
+          <!-- Large Studio Owner Spotlight (Bottom of Home Page) -->
+          <div class="home-owner-spotlight">
+            <div class="owner-spotlight-media">
+              <img
+                src="assets/images/owner-sandaru.jpg"
+                alt="Sandaru Damsath — Owner of DRIO Studio"
+                class="owner-spotlight-photo"
+              />
+              <span class="owner-spotlight-sparkle" aria-hidden="true">🎅</span>
+            </div>
+
+            <div class="owner-spotlight-body">
+              <span class="owner-role-badge">STUDIO OWNER</span>
+              <h3>Sandaru Damsath</h3>
+              <p class="owner-spotlight-role">Founder, Lead Photographer &amp; Camera Gear Specialist — DRIO Studio</p>
+
+              <div class="owner-spotlight-info">
+                <span>📍 898, 5th Mile Post, Panamura, Embilipitiya</span>
+                <span>💬 WhatsApp: 077 581 8552</span>
+                <span>✉️ damsathphotography@gmail.com</span>
+              </div>
+
+              <div class="home-strip-actions">
+                <a
+                  href="https://wa.me/94775818552?text=Hi%20Sandaru!%20I%20would%20like%20to%20inquire%20at%20DRIO%20Studio."
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-primary"
+                >
+                  Message Owner on WhatsApp (077 581 8552)
+                </a>
+                <a
+                  href="https://www.google.com/maps/search/?api=1&query=Panamura+Embilipitiya+Sri+Lanka"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-outline"
+                >
+                  Open Google Maps ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 2: PHOTOSHOOT PORTFOLIO + REVIEWS & COMMENTS ==================== -->
+    <section class="page-view" data-page="shoots">
+      <div class="section portfolio-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+          </div>
+
+          <div class="section-header">
+            <div>
+              <span class="eyebrow" data-i18n="portfolioEyebrow">PHOTOGRAPHY PORTFOLIO</span>
+              <h2 class="section-title" data-i18n="portfolioTitle">Moments Crafted at DRIO Studio</h2>
+              <p class="section-subtitle" data-i18n="portfolioSubtitle">
+                Explore our latest weddings, golden-hour pre-shoots, and studio portraits. Tap any frame to inspect specs or book.
+              </p>
+            </div>
+            <div class="filter-pills" id="portfolioFilters" role="tablist" aria-label="Portfolio Categories">
+              <button type="button" class="pill-btn active" data-category="All">All Shoots</button>
+              <button type="button" class="pill-btn" data-category="Weddings">Weddings</button>
+              <button type="button" class="pill-btn" data-category="Pre-Shoots">Pre-Shoots</button>
+              <button type="button" class="pill-btn" data-category="Portraits">Portraits</button>
+              <button type="button" class="pill-btn" data-category="Studio & Events">Studio &amp; Events</button>
+            </div>
+          </div>
+
+          <div class="portfolio-grid" id="portfolioGrid"></div>
+
+          <!-- Client Comments & Photo/Video Reviews Wall -->
+          <div class="reviews-wall-block" id="reviewsSection">
+            <div class="section-header">
+              <div>
+                <span class="eyebrow">CLIENT REVIEWS &amp; COMMENTS</span>
+                <h3 class="section-title">Share Your Experience with Photos &amp; Videos</h3>
+                <p class="section-subtitle">
+                  Loved your photoshoot, photo frame, or rented gear? Leave a comment and drag-and-drop your favorite photo or video clip!
+                </p>
+              </div>
+            </div>
+
+            <div class="reviews-layout">
+              <form id="commentForm" class="comment-form-card">
+                <h4>Leave a Review / Comment</h4>
+                <div class="form-row">
+                  <label>
+                    <span>Your Name *</span>
+                    <input type="text" id="commentAuthorInput" required placeholder="e.g. Dilshan Silva" />
+                  </label>
+                  <label>
+                    <span>Rating</span>
+                    <select id="commentRatingSelect">
+                      <option value="5">⭐⭐⭐⭐⭐ (5 / 5)</option>
+                      <option value="4">⭐⭐⭐⭐ (4 / 5)</option>
+                      <option value="3">⭐⭐⭐ (3 / 5)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label>
+                  <span>Your Comment *</span>
+                  <textarea id="commentTextInput" rows="3" required placeholder="Share your experience with DRIO Studio..."></textarea>
+                </label>
+
+                <div class="dropzone" id="commentMediaDropzone" tabindex="0">
+                  <input type="file" id="commentMediaFile" accept="image/*,video/*" class="dropzone-input" />
+                  <div class="dropzone-content">
+                    <span>📸 Drag &amp; Drop Photo or Video here, or click to browse</span>
+                    <small>Supports JPG, PNG, MP4, WebM</small>
+                  </div>
+                </div>
+                <div id="commentMediaPreview" class="comment-media-preview hidden"></div>
+
+                <button type="submit" class="btn btn-primary btn-full">Post Comment</button>
+              </form>
+
+              <div class="comments-feed" id="commentsFeed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3: BUY GEAR STORE (SEPARATE PAGE) ==================== -->
+    <section class="page-view" data-page="buy">
+      <div class="section gear-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+            <a href="#rent" data-nav-page="rent" class="switch-page-link">Looking to Rent instead? Go to Rent Page →</a>
+          </div>
+
+          <div class="section-header">
+            <div>
+              <span class="eyebrow" data-i18n="buyEyebrow">CAMERA &amp; GEAR STORE</span>
+              <h2 class="section-title" data-i18n="buyTitle">Buy Brand-New &amp; Certified Gear</h2>
+              <p class="section-subtitle" data-i18n="buySubtitle">
+                Select cameras, lenses, speedlight flashes, batteries, and studio lighting to purchase. Add items to your Order and send straight to WhatsApp.
+              </p>
+            </div>
+          </div>
+
+          <div class="gear-toolbar">
+            <div class="category-chips" id="buyCategoryFilters">
+              <button type="button" class="chip-btn active" data-cat="all">All Items</button>
+              <button type="button" class="chip-btn" data-cat="cameras">Cameras</button>
+              <button type="button" class="chip-btn" data-cat="lenses">Lenses</button>
+              <button type="button" class="chip-btn" data-cat="flashes">Flashes</button>
+              <button type="button" class="chip-btn" data-cat="lights">Studio Lights</button>
+              <button type="button" class="chip-btn" data-cat="batteries">Batteries</button>
+              <button type="button" class="chip-btn" data-cat="accessories">Camera Gear</button>
+            </div>
+
+            <div class="gear-search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                id="buySearchInput"
+                class="gear-search-input"
+                placeholder="Search Sony, Canon, 85mm, Godox flash, battery, tripod..."
+                data-i18n-placeholder="searchPlaceholder"
+              />
+            </div>
+          </div>
+
+          <div class="gear-grid" id="buyGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 4: RENT GEAR HUB (SEPARATE PAGE) ==================== -->
+    <section class="page-view" data-page="rent">
+      <div class="section gear-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+            <a href="#buy" data-nav-page="buy" class="switch-page-link">Want to Buy gear instead? Go to Buy Store →</a>
+          </div>
+
+          <div class="section-header">
+            <div>
+              <span class="eyebrow" data-i18n="rentEyebrow">PRO GEAR RENTAL HUB</span>
+              <h2 class="section-title" data-i18n="rentTitle">Rent Cameras, Lenses &amp; Lighting</h2>
+              <p class="section-subtitle" data-i18n="rentSubtitle">
+                Pick a rental duration (1 Day, 3 Days, 5 Days, 1 Week) or custom dates below to see exact totals, then reserve via WhatsApp.
+              </p>
+            </div>
+          </div>
+
+          <div class="gear-toolbar">
+            <div class="category-chips" id="rentCategoryFilters">
+              <button type="button" class="chip-btn active" data-cat="all">All Items</button>
+              <button type="button" class="chip-btn" data-cat="cameras">Cameras</button>
+              <button type="button" class="chip-btn" data-cat="lenses">Lenses</button>
+              <button type="button" class="chip-btn" data-cat="flashes">Flashes</button>
+              <button type="button" class="chip-btn" data-cat="lights">Studio Lights</button>
+              <button type="button" class="chip-btn" data-cat="batteries">Batteries</button>
+              <button type="button" class="chip-btn" data-cat="accessories">Camera Gear</button>
+            </div>
+
+            <div class="gear-search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                id="rentSearchInput"
+                class="gear-search-input"
+                placeholder="Search Sony, Canon, 85mm, Godox flash, battery, tripod..."
+                data-i18n-placeholder="searchPlaceholder"
+              />
+            </div>
+          </div>
+
+          <!-- Rental Date & Quick Duration Selector (1 Day, 3 Days, 5 Days, 7 Days) -->
+          <div class="rental-date-bar">
+            <div class="rental-bar-left">
+              <span class="rental-badge">RENTAL DURATION</span>
+              <div class="rent-quick-pills" id="rentQuickDurations" role="group" aria-label="Quick rental duration">
+                <button type="button" class="chip-btn active" data-rent-days="1">1 Day</button>
+                <button type="button" class="chip-btn" data-rent-days="3">3 Days</button>
+                <button type="button" class="chip-btn" data-rent-days="5">5 Days</button>
+                <button type="button" class="chip-btn" data-rent-days="7">7 Days</button>
+              </div>
+            </div>
+            <div class="rental-date-inputs">
+              <label>
+                <span>Pick-up</span>
+                <input type="date" id="globalRentStart" />
+              </label>
+              <label>
+                <span>Return</span>
+                <input type="date" id="globalRentEnd" />
+              </label>
+              <div class="rental-days-pill" id="globalRentDaysPill">1 Day</div>
+            </div>
+          </div>
+
+          <div class="gear-grid" id="rentGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 5: PHOTO FRAMES & THANK YOU CARDS ==================== -->
+    <section class="page-view" data-page="prints">
+      <div class="section prints-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+          </div>
+
+          <div class="section-header">
+            <div>
+              <span class="eyebrow" data-i18n="printsEyebrow">STUDIO PRINT &amp; DESIGN LAB</span>
+              <h2 class="section-title" data-i18n="printsTitle">Photo Framing &amp; Custom Thank You Cards</h2>
+              <p class="section-subtitle" data-i18n="printsSubtitle">
+                Order custom-designed wedding/event Thank You Cards or premium wall-ready Photo Frames crafted right here in Panamura.
+              </p>
+            </div>
+
+            <div class="filter-pills" id="printsTabSwitch" role="tablist">
+              <button type="button" class="pill-btn active" data-prints-tab="both">All Print Services</button>
+              <button type="button" class="pill-btn" data-prints-tab="thankyou">Thank You Cards</button>
+              <button type="button" class="pill-btn" data-prints-tab="frames">Photo Frames</button>
+            </div>
+          </div>
+
+          <!-- Thank You Card Interactive Builder -->
+          <div id="thankYouBuilderBlock" class="thankyou-panel">
+            <div class="thankyou-header">
+              <div>
+                <span class="eyebrow">CUSTOM THANK YOU CARDS</span>
+                <h3>Select Card Size &amp; Enter Quantity</h3>
+                <p>Custom artwork design fee of <strong>Rs. 600</strong> is included once per order.</p>
+              </div>
+              <div class="creation-badge">Creation Fee: + Rs. 600</div>
+            </div>
+
+            <div class="thankyou-layout">
+              <div class="thankyou-controls">
+                <label class="control-group-label">1. Choose Card Size</label>
+                <div class="size-cards-grid" id="tySizeOptions"></div>
+
+                <div class="ty-inputs-row">
+                  <label class="ty-field">
+                    <span>2. Type Number of Cards (Card Limit / Qty) *</span>
+                    <input
+                      type="number"
+                      id="tyCardQtyInput"
+                      min="1"
+                      step="1"
+                      value="100"
+                      placeholder="e.g. 100"
+                    />
+                  </label>
+                  <label class="ty-field">
+                    <span>3. Card Notes (Names / Date / Color Theme)</span>
+                    <input
+                      type="text"
+                      id="tyCardNotesInput"
+                      placeholder="e.g. Kasun &amp; Dilani — Gold &amp; White"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div class="thankyou-summary-box">
+                <h4>Price Calculation</h4>
+                <div class="ty-breakdown-rows">
+                  <div class="ty-row">
+                    <span>Selected Size</span>
+                    <strong id="tySummarySize">5 × 7 Inches (Rs. 70/card)</strong>
+                  </div>
+                  <div class="ty-row">
+                    <span>Cards (<span id="tySummaryQty">100</span> × <span id="tySummaryRate">Rs. 70</span>)</span>
+                    <strong id="tySummaryCardsCost">LKR 7,000</strong>
+                  </div>
+                  <div class="ty-row">
+                    <span>Artwork Creation Fee</span>
+                    <strong>+ LKR 600</strong>
+                  </div>
+                  <div class="ty-divider"></div>
+                  <div class="ty-row ty-total-row">
+                    <span>Total Price</span>
+                    <strong id="tySummaryTotal">LKR 7,600</strong>
+                  </div>
+                </div>
+
+                <div class="ty-cta-stack">
+                  <button type="button" class="btn btn-primary btn-full" id="tyBuyNowBtn">
+                    Buy Cards &amp; Send to WhatsApp
+                  </button>
+                  <button type="button" class="btn btn-outline btn-full" id="tyAddToBagBtn">
+                    + Add to Order
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Studio Photo Framing Section -->
+          <div id="photoFramesBlock" class="frames-block">
+            <div class="frames-header">
+              <span class="eyebrow">STUDIO PHOTO FRAMING</span>
+              <h3>Custom Photo Frames &amp; Wall Enlargements</h3>
+              <p>High-resolution lab print + lamination + studio framing. Tap to add to your WhatsApp order.</p>
+            </div>
+
+            <div class="frames-grid" id="framesGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 6: PACKAGES & STUDIO CONTACT ==================== -->
+    <section class="page-view" data-page="packages">
+      <div class="section packages-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+          </div>
+
+          <div class="section-header centered">
+            <span class="eyebrow" data-i18n="packagesEyebrow">BOOK A PHOTOSHOOT</span>
+            <h2 class="section-title" data-i18n="packagesTitle">Signature Shoot Packages &amp; Studio Info</h2>
+            <p class="section-subtitle" data-i18n="packagesSubtitle">
+              Transparent studio &amp; outdoor packages tailored around Embilipitiya, Udawalawe, and islandwide destinations.
+            </p>
+          </div>
+
+          <div class="packages-grid" id="packagesGrid"></div>
+        </div>
+      </div>
+
+      <div class="section contact-section">
+        <div class="container contact-grid">
+          <div class="contact-card">
+            <span class="eyebrow" data-i18n="contactEyebrow">VISIT OR MESSAGE US</span>
+            <h2 class="section-title" data-i18n="contactTitle">DRIO Studio — Panamura, Embilipitiya</h2>
+            <p class="section-subtitle" data-i18n="contactSubtitle">
+              Pick up rented gear, collect photo frames &amp; thank you cards, or plan your upcoming shoot.
+            </p>
+
+            <div class="contact-details-list">
+              <div class="contact-detail-item">
+                <div class="detail-icon">📍</div>
+                <div>
+                  <span class="detail-label">Studio Address</span>
+                  <strong id="contactAddress">898, 5th Mile Post, Panamura, Embilipitiya</strong>
+                </div>
+                <button type="button" class="copy-btn" data-copy-target="contactAddress">Copy</button>
+              </div>
+
+              <div class="contact-detail-item">
+                <div class="detail-icon">💬</div>
+                <div>
+                  <span class="detail-label">WhatsApp / Hotline</span>
+                  <strong id="contactPhone">077 581 8552</strong>
+                </div>
+                <a href="https://wa.me/94775818552" target="_blank" rel="noopener" class="copy-btn">Chat</a>
+              </div>
+
+              <div class="contact-detail-item">
+                <div class="detail-icon">✉️</div>
+                <div>
+                  <span class="detail-label">Email</span>
+                  <strong id="contactEmail">damsathphotography@gmail.com</strong>
+                </div>
+                <a href="mailto:damsathphotography@gmail.com" class="copy-btn">Email</a>
+              </div>
+            </div>
+
+            <div class="contact-actions">
+              <a
+                href="https://wa.me/94775818552?text=Hi%20DRIO%20Studio!%20I%20would%20like%20to%20inquire%20about%20a%20photoshoot%20or%20camera%20gear."
+                target="_blank"
+                rel="noopener"
+                class="btn btn-primary"
+              >
+                Message on WhatsApp (077 581 8552)
+              </a>
+              <a
+                href="https://www.google.com/maps/search/?api=1&query=Panamura+Embilipitiya+Sri+Lanka"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-outline"
+              >
+                Open in Google Maps ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="contact-visual-card">
+            <div class="studio-hours-panel">
+              <img src="assets/images/drio-logo.png" alt="DRIO Studio Logo" class="contact-logo" />
+              <h3>Studio &amp; Gear Pickup Hours</h3>
+              <ul class="hours-list">
+                <li><span>Monday – Saturday</span><strong>8:30 AM – 7:30 PM</strong></li>
+                <li><span>Sunday</span><strong>By Appointment / Shoots</strong></li>
+                <li><span>Early Morning Gear Pickup</span><strong>6:00 AM (Pre-booked)</strong></li>
+              </ul>
+              <div class="sync-status-card">
+                <span class="status-dot connected"></span>
+                <div>
+                  <strong>Instant WhatsApp Ordering</strong>
+                  <p>Fast responses on 077 581 8552 for gear, frames &amp; shoots</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 7: DEDICATED OWNER CONTROL PANEL PAGE ==================== -->
+    <section class="page-view" data-page="control-panel">
+      <div class="section control-panel-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+          </div>
+
+          <!-- Owner Sign-In Gate (when not unlocked) -->
+          <div id="adminPinGate" class="owner-login-card">
+            <span class="eyebrow">OWNER CONTROL PANEL</span>
+            <h2>Sign In to Manage DRIO Studio</h2>
+            <p>Enter the <strong>Owner Email</strong> and <strong>Studio PIN</strong> to approve/ban accounts, upload gallery &amp; gear photos (or generate with AI), manage frames &amp; cards, and view orders.</p>
+            <form id="adminLoginForm" class="checkout-form" style="max-width:440px;">
+              <label>
+                <span>Owner Email *</span>
+                <input type="email" id="adminEmailInput" required placeholder="Enter owner email" autocomplete="email" />
+              </label>
+              <label>
+                <span>Studio PIN *</span>
+                <input type="password" id="adminPinInput" required placeholder="Enter Studio PIN" maxlength="24" />
+              </label>
+              <button type="submit" class="btn btn-primary" id="adminUnlockBtn">Open Control Panel</button>
+            </form>
+          </div>
+
+          <!-- Unlocked Full Owner Control Panel -->
+          <div id="adminPanelContent" class="hidden">
+            <div class="owner-manage-banner">
+              <div class="owner-manage-info">
+                <img src="assets/images/owner-sandaru.jpg" alt="Sandaru Damsath" class="owner-manage-avatar" />
+                <div>
+                  <strong>Sandaru Damsath — Owner Control Panel</strong>
+                  <span id="ownerLoggedEmailLabel">damsathphotography@gmail.com</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="adminSignOutBtn">Lock / Sign Out</button>
+            </div>
+
+            <div class="admin-tabs">
+              <button type="button" class="pill-btn active" data-admin-tab="customers">1. Customers &amp; Approvals (<span id="adminCustomerCount">0</span>)</button>
+              <button type="button" class="pill-btn" data-admin-tab="orders">2. Orders &amp; Income (<span id="adminOrderCount">0</span>)</button>
+              <button type="button" class="pill-btn" data-admin-tab="gallery">3. Gallery &amp; Reviews</button>
+              <button type="button" class="pill-btn" data-admin-tab="gear">4. Buy &amp; Rent Gear + AI</button>
+              <button type="button" class="pill-btn" data-admin-tab="prints">5. Frames &amp; Cards</button>
+              <button type="button" class="pill-btn" data-admin-tab="sheets">6. Sheet Sync</button>
+            </div>
+
+            <!-- Tab 1: Registered Customers + Approve / Ban + Full Details -->
+            <div class="admin-tab-pane" id="adminTabCustomers">
+              <div class="orders-header-row">
+                <p>Review signed-up accounts, inspect full details &amp; delivery addresses, and Approve or Ban accounts.</p>
+                <button type="button" class="btn btn-outline btn-sm" id="exportCustomersCsvBtn">Download Customers CSV</button>
+              </div>
+              <div class="orders-table-wrap">
+                <table class="orders-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Provider</th>
+                      <th>Customer &amp; Delivery Address</th>
+                      <th>Phone</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminCustomersTbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Tab 2: Orders & Total Income -->
+            <div class="admin-tab-pane hidden" id="adminTabOrders">
+              <div class="admin-income-strip">
+                <div class="income-kpi">
+                  <span>Buy &amp; Print Income</span>
+                  <strong id="adminBuyIncome">LKR 0</strong>
+                </div>
+                <div class="income-kpi">
+                  <span>Rental Income</span>
+                  <strong id="adminRentIncome">LKR 0</strong>
+                </div>
+                <div class="income-kpi">
+                  <span>Shoots Income</span>
+                  <strong id="adminShootIncome">LKR 0</strong>
+                </div>
+                <div class="income-kpi income-kpi--total">
+                  <span>Total Income</span>
+                  <strong id="adminTotalIncome">LKR 0</strong>
+                </div>
+              </div>
+
+              <div class="orders-header-row">
+                <p>All orders, rentals &amp; bookings recorded from this browser.</p>
+                <button type="button" class="btn btn-outline btn-sm" id="exportCsvBtn">Download Orders CSV</button>
+              </div>
+              <div class="orders-table-wrap">
+                <table class="orders-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>ID</th>
+                      <th>Type</th>
+                      <th>Customer &amp; NIC</th>
+                      <th>Items / Details</th>
+                      <th>Total (LKR)</th>
+                      <th>Sync</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminOrdersTbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Tab 3: Manage Gallery Photos (Drag & Drop) & Comments -->
+            <div class="admin-tab-pane hidden" id="adminTabGallery">
+              <div class="manage-split">
+                <form id="quickAddPhotoForm" class="quick-add-box">
+                  <h4>+ Upload New Photoshoot Photo</h4>
+                  <input type="text" id="newPhotoTitle" required placeholder="Shoot title (e.g. Udawalawe Wedding)" />
+                  <select id="newPhotoCategory">
+                    <option value="Weddings">Weddings</option>
+                    <option value="Pre-Shoots">Pre-Shoots</option>
+                    <option value="Portraits">Portraits</option>
+                    <option value="Studio & Events">Studio &amp; Events</option>
+                  </select>
+                  <input type="text" id="newPhotoCamera" placeholder="Camera &amp; Lens used" />
+                  <input type="text" id="newPhotoLocation" placeholder="Location (e.g. Embilipitiya)" />
+                  <div class="dropzone" id="newPhotoDropzone" tabindex="0">
+                    <input type="file" id="newPhotoFile" accept="image/*" class="dropzone-input" />
+                    <div class="dropzone-content">
+                      <span>🖼️ Drag &amp; Drop Photoshoot Image or Click</span>
+                      <small id="newPhotoFileStatus">No file chosen yet</small>
+                    </div>
+                  </div>
+                  <input type="text" id="newPhotoImage" placeholder="Or paste Image URL (optional)" />
+                  <button type="submit" class="btn btn-primary btn-sm">Add to Gallery</button>
+                </form>
+
+                <div class="quick-add-stack">
+                  <div class="manage-list-box">
+                    <h4>Current Gallery Photos</h4>
+                    <div class="manage-items-list" id="adminGalleryList"></div>
+                  </div>
+                  <div class="manage-list-box">
+                    <h4>Client Reviews &amp; Comments</h4>
+                    <div class="manage-items-list" id="adminCommentsList"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 4: Manage Buy & Rent Gear + Drag-Drop + AI Image Creator -->
+            <div class="admin-tab-pane hidden" id="adminTabGear">
+              <div class="manage-split">
+                <form id="quickAddGearForm" class="quick-add-box">
+                  <h4>+ Add Camera / Lens / Flash / Light</h4>
+                  <input type="text" id="newGearName" required placeholder="Item name (e.g. Godox TT685 II)" />
+                  <div class="form-row">
+                    <select id="newGearCategory">
+                      <option value="cameras">Cameras</option>
+                      <option value="lenses">Lenses</option>
+                      <option value="flashes">Flashes</option>
+                      <option value="lights">Studio Lights</option>
+                      <option value="batteries">Batteries</option>
+                      <option value="accessories">Camera Gear</option>
+                    </select>
+                    <input type="text" id="newGearBrand" placeholder="Brand (e.g. Sony)" />
+                  </div>
+                  <div class="form-row">
+                    <input type="number" id="newGearBuyPrice" min="0" placeholder="Buy Price LKR (0 = not for buy)" />
+                    <input type="number" id="newGearRentPrice" min="0" placeholder="Rent/Day LKR (0 = not for rent)" />
+                  </div>
+                  <input type="text" id="newGearSpecs" placeholder="Short specs..." />
+
+                  <!-- Drag & Drop Gear Image -->
+                  <div class="dropzone" id="newGearDropzone" tabindex="0">
+                    <input type="file" id="newGearFile" accept="image/*" class="dropzone-input" />
+                    <div class="dropzone-content">
+                      <span>📷 Drag &amp; Drop Gear Photo or Click</span>
+                      <small id="newGearFileStatus">Or generate one with AI below</small>
+                    </div>
+                  </div>
+
+                  <!-- AI Image Generator Studio Box -->
+                  <div class="ai-gen-box">
+                    <span class="ai-gen-label">✨ AI Gear Photo Generator</span>
+                    <div class="ai-gen-row">
+                      <input type="text" id="aiGearPromptInput" placeholder="Describe gear e.g. Sony A7 IV camera with 85mm lens on dark studio table" />
+                      <button type="button" class="btn btn-outline btn-sm" id="generateAiGearImgBtn">Generate AI Image</button>
+                    </div>
+                    <div id="aiGearPreviewWrap" class="id-preview-wrap hidden">
+                      <img id="aiGearPreviewImg" src="" alt="Gear Preview" />
+                      <span id="aiGearPreviewStatus">Image ready ✅</span>
+                    </div>
+                  </div>
+
+                  <input type="text" id="newGearImage" placeholder="Or paste Image URL (optional)" />
+                  <button type="submit" class="btn btn-primary btn-sm">Add to Store / Rent</button>
+                </form>
+
+                <div class="manage-list-box">
+                  <h4>Current Buy &amp; Rent Gear</h4>
+                  <div class="manage-items-list" id="adminGearList"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 5: Manage Photo Frames & Thank You Cards -->
+            <div class="admin-tab-pane hidden" id="adminTabPrints">
+              <div class="manage-split">
+                <div class="quick-add-stack">
+                  <form id="updateThankYouPricesForm" class="quick-add-box">
+                    <h4>Thank You Card Rates (LKR)</h4>
+                    <div class="form-row">
+                      <label class="small-field">
+                        <span>5 × 7 Price (Rs.)</span>
+                        <input type="number" id="editTy5x7Price" min="1" required />
+                      </label>
+                      <label class="small-field">
+                        <span>6 × 8 Price (Rs.)</span>
+                        <input type="number" id="editTy6x8Price" min="1" required />
+                      </label>
+                    </div>
+                    <label class="small-field">
+                      <span>Artwork Creation Fee (Rs.)</span>
+                      <input type="number" id="editTyCreationFee" min="0" required />
+                    </label>
+                    <button type="submit" class="btn btn-primary btn-sm">Update Thank You Card Prices</button>
+                  </form>
+
+                  <form id="quickAddFrameForm" class="quick-add-box">
+                    <h4>+ Add Photo Frame</h4>
+                    <input type="text" id="newFrameName" required placeholder="Frame title (e.g. 20x30 Gold Wall Frame)" />
+                    <div class="form-row">
+                      <input type="text" id="newFrameSize" required placeholder="Size (e.g. 20 x 30 Inches)" />
+                      <input type="number" id="newFramePrice" min="1" required placeholder="Price LKR" />
+                    </div>
+                    <input type="text" id="newFrameFinish" placeholder="Finish / Material (e.g. Matte Wood + Glass)" />
+                    <div class="dropzone" id="newFrameDropzone" tabindex="0">
+                      <input type="file" id="newFrameFile" accept="image/*" class="dropzone-input" />
+                      <div class="dropzone-content">
+                        <span>🖼️ Drag &amp; Drop Frame Photo or Click</span>
+                        <small id="newFrameFileStatus">Optional</small>
+                      </div>
+                    </div>
+                    <input type="text" id="newFrameImage" placeholder="Or Image URL (optional)" />
+                    <button type="submit" class="btn btn-primary btn-sm">Add Frame</button>
+                  </form>
+                </div>
+
+                <div class="manage-list-box">
+                  <h4>Current Photo Frames (Remove Anytime)</h4>
+                  <div class="manage-items-list" id="adminFramesList"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 6: Google Sheet Sync & Catalog Restore -->
+            <div class="admin-tab-pane hidden" id="adminTabSheets">
+              <div class="setup-box">
+                <h4>Silent Google Sheet Auto-Recorder Setup</h4>
+                <ol class="setup-steps">
+                  <li>Create a Google Sheet at <strong>sheets.google.com</strong>.</li>
+                  <li>Open <strong>Extensions → Apps Script</strong> and paste <code>google-sheets-script.gs</code>.</li>
+                  <li>Deploy as <strong>Web app</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>).</li>
+                  <li>Paste your Web App URL below (and in <code>js/data.js</code>). Customers never see this.</li>
+                </ol>
+
+                <label class="webhook-label">
+                  <span>Apps Script Web App URL (/exec)</span>
+                  <input
+                    type="url"
+                    id="webhookUrlInput"
+                    placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                  />
+                </label>
+
+                <div class="admin-btn-row">
+                  <button type="button" class="btn btn-primary" id="saveWebhookBtn">Save URL</button>
+                  <button type="button" class="btn btn-outline" id="testWebhookBtn">Send Test Row</button>
+                  <button type="button" class="btn btn-outline" id="restoreDefaultsBtn">Restore Deleted Default Items</button>
+                </div>
+                <p class="admin-status-msg" id="webhookStatusMsg"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/images/drio-logo.png" alt="DRIO Studio" class="footer-logo" />
+        <p>© <span id="currentYear"></span> DRIO Studio • 898, 5th Mile Post, Panamura, Embilipitiya</p>
+      </div>
+      <div class="footer-links">
+        <a href="#home" data-nav-page="home">Home</a>
+        <a href="#shoots" data-nav-page="shoots">Shoots</a>
+        <a href="#buy" data-nav-page="buy">Buy Gear</a>
+        <a href="#rent" data-nav-page="rent">Rent Gear</a>
+        <a href="#prints" data-nav-page="prints">Frames &amp; Cards</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Quick-Nav Bar -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Quick Navigation">
+    <a href="#home" data-nav-page="home" class="mbn-item active">
+      <span>🏠</span><small>Home</small>
+    </a>
+    <a href="#shoots" data-nav-page="shoots" class="mbn-item">
+      <span>📸</span><small>Shoots</small>
+    </a>
+    <a href="#buy" data-nav-page="buy" class="mbn-item">
+      <span>🛍️</span><small>Buy</small>
+    </a>
+    <a href="#rent" data-nav-page="rent" class="mbn-item">
+      <span>🎥</span><small>Rent</small>
+    </a>
+    <a href="#prints" data-nav-page="prints" class="mbn-item">
+      <span>🖼️</span><small>Cards</small>
+    </a>
+  </nav>
+
+  <!-- Floating Quick Order Bar -->
+  <button type="button" class="floating-bag-pill hidden" id="floatingBagPill">
+    <span>🛒 <strong id="floatingBagSummary">0 items</strong></span>
+    <span class="floating-bag-cta">Send to WhatsApp →</span>
+  </button>
+
+  <!-- Slide-Over Order Drawer -->
+  <div class="drawer-backdrop hidden" id="bagBackdrop"></div>
+  <aside class="bag-drawer" id="bagDrawer" aria-hidden="true" aria-label="Your Order">
+    <div class="drawer-header">
+      <div>
+        <h2 data-i18n="bagTitle">Your Order</h2>
+        <p class="drawer-sub">Selected items sent cleanly to DRIO Studio WhatsApp (077 581 8552)</p>
+      </div>
+      <button type="button" class="icon-close-btn" id="closeBagBtn" aria-label="Close Order">✕</button>
+    </div>
+
+    <div class="drawer-body" id="bagDrawerBody">
+      <div class="bag-empty" id="bagEmptyState">
+        <div class="empty-icon">📷</div>
+        <h3 data-i18n="bagEmptyTitle">Your order is empty</h3>
+        <p data-i18n="bagEmptyDesc">
+          Add cameras, gear, photo frames, or thank you cards to send your order to WhatsApp.
+        </p>
+      </div>
+
+      <div class="bag-items-container hidden" id="bagItemsContainer">
+        <!-- Buy Items Section -->
+        <div class="bag-group hidden" id="bagBuyGroup">
+          <div class="bag-group-header">
+            <span class="tag tag-buy">BUY &amp; PRINT ITEMS</span>
+            <strong id="bagBuySubtotal">LKR 0</strong>
+          </div>
+          <div class="bag-list" id="bagBuyList"></div>
+        </div>
+
+        <!-- Rent Items Section -->
+        <div class="bag-group hidden" id="bagRentGroup">
+          <div class="bag-group-header">
+            <span class="tag tag-rent">RENTAL ITEMS (<span id="bagRentDaysLabel">1 Day</span>)</span>
+            <strong id="bagRentSubtotal">LKR 0</strong>
+          </div>
+          <div class="bag-rent-dates-inline">
+            <label>
+              <span>From</span>
+              <input type="date" id="bagRentStart" />
+            </label>
+            <label>
+              <span>To</span>
+              <input type="date" id="bagRentEnd" />
+            </label>
+          </div>
+          <div class="bag-list" id="bagRentList"></div>
+        </div>
+
+        <!-- Customer Checkout Form -->
+        <form id="checkoutForm" class="checkout-form">
+          <h3>Customer &amp; Delivery Details</h3>
+          <div class="form-row">
+            <label>
+              <span>Your Name *</span>
+              <input type="text" id="custName" required placeholder="e.g. Kasun Perera" />
+            </label>
+            <label>
+              <span>Phone / WhatsApp *</span>
+              <input type="tel" id="custPhone" required placeholder="e.g. 077 123 4567" />
+            </label>
+          </div>
+
+          <label>
+            <span>Email Address (for Confirmation Email)</span>
+            <input type="email" id="custEmail" placeholder="e.g. you@gmail.com" />
+          </label>
+
+          <label>
+            <span>Pickup or Delivery</span>
+            <select id="custFulfillment">
+              <option value="Studio Pickup (Panamura, Embilipitiya)">
+                Pick up at DRIO Studio (Panamura, Embilipitiya)
+              </option>
+              <option value="Courier / Islandwide Delivery">
+                Courier / Islandwide Delivery
+              </option>
+              <option value="Embilipitiya Local Hand Delivery">
+                Embilipitiya Area Hand Delivery
+              </option>
+            </select>
+          </label>
+
+          <div class="form-row">
+            <label>
+              <span>Delivery Address</span>
+              <input type="text" id="custAddress" placeholder="House No, Street, Town" />
+            </label>
+            <label>
+              <span>Postal Code</span>
+              <input type="text" id="custPostalCode" placeholder="e.g. 70200" />
+            </label>
+          </div>
+
+          <!-- Mandatory ID Verification ONLY when Renting Gear -->
+          <div class="rental-id-box hidden" id="rentalIdSection">
+            <div class="rental-id-header">
+              <strong>🪪 Mandatory ID Upload (Required Only for Rentals)</strong>
+            </div>
+            <label>
+              <span>National ID / Driving License Number (NIC) *</span>
+              <input type="text" id="custNic" placeholder="e.g. 200123456789 or 981234567V" />
+            </label>
+            <div class="dropzone dropzone--compact" id="custIdDropzone" tabindex="0">
+              <input type="file" id="custIdPhotoFile" accept="image/*" class="dropzone-input" />
+              <div class="dropzone-content">
+                <span>🪪 Drag &amp; Drop ID Photo here, or click to upload *</span>
+              </div>
+            </div>
+            <div class="id-preview-wrap hidden" id="custIdPhotoPreviewWrap">
+              <img id="custIdPhotoPreview" src="" alt="Uploaded ID Preview" />
+              <span id="custIdPhotoStatus">ID photo attached ✅</span>
+            </div>
+          </div>
+
+          <label>
+            <span>Notes (Mount type Canon/Sony, card names/date, etc.)</span>
+            <textarea id="custNotes" rows="2" placeholder="Optional notes..."></textarea>
+          </label>
+
+          <div class="checkout-totals">
+            <div class="total-row">
+              <span>Estimated Grand Total</span>
+              <strong id="bagGrandTotal">LKR 0</strong>
+            </div>
+            <p class="total-hint">
+              Opens WhatsApp with your full itemized order ready to send to 077 581 8552.
+            </p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full" id="submitOrderBtn" data-i18n="checkoutBtn">
+            Send Order to WhatsApp (077 581 8552)
+          </button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Portfolio Lightbox Modal -->
+  <div class="modal-backdrop hidden" id="lightboxModal" role="dialog" aria-modal="true">
+    <div class="modal-card lightbox-card">
+      <button type="button" class="icon-close-btn modal-close" id="closeLightboxBtn" aria-label="Close Lightbox">✕</button>
+      <div class="lightbox-grid">
+        <div class="lightbox-media">
+          <img id="lightboxImg" src="" alt="" />
+        </div>
+        <div class="lightbox-info">
+          <span class="eyebrow" id="lightboxCategory">Category</span>
+          <h3 id="lightboxTitle">Title</h3>
+          <p class="lightbox-meta" id="lightboxMeta"></p>
+          <p class="lightbox-desc" id="lightboxDesc"></p>
+          <div class="lightbox-actions">
+            <button type="button" class="btn btn-primary" id="lightboxBookBtn">
+              Book a Similar Shoot
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shoot Booking Modal -->
+  <div class="modal-backdrop hidden" id="shootModal" role="dialog" aria-modal="true">
+    <div class="modal-card shoot-modal-card">
+      <button type="button" class="icon-close-btn modal-close" id="closeShootModalBtn" aria-label="Close Modal">✕</button>
+      <span class="eyebrow">PHOTOSHOOT INQUIRY</span>
+      <h3>Book Your Session at DRIO Studio</h3>
+      <p class="modal-sub">Send your shoot details directly to DRIO Studio WhatsApp (077 581 8552).</p>
+
+      <form id="shootBookingForm" class="checkout-form">
+        <div class="form-row">
+          <label>
+            <span>Your Name *</span>
+            <input type="text" id="shootCustName" required placeholder="Your full name" />
+          </label>
+          <label>
+            <span>WhatsApp Number *</span>
+            <input type="tel" id="shootCustPhone" required placeholder="077 XXX XXXX" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label>
+            <span>Package / Shoot Type *</span>
+            <input type="text" id="shootPackageInput" required placeholder="Wedding / Pre-Shoot / Studio" />
+          </label>
+          <label>
+            <span>Preferred Date *</span>
+            <input type="date" id="shootDateInput" required />
+          </label>
+        </div>
+
+        <label>
+          <span>Email Address (for Booking Confirmation)</span>
+          <input type="email" id="shootCustEmail" placeholder="e.g. you@gmail.com" />
+        </label>
+
+        <label>
+          <span>Location</span>
+          <input type="text" id="shootLocationInput" placeholder="e.g. Panamura Studio / Udawalawe / Hotel" />
+        </label>
+
+        <label>
+          <span>Notes / Special Requests</span>
+          <textarea id="shootNotesInput" rows="2" placeholder="Number of hours, album preferences, etc."></textarea>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-full">
+          Send Shoot Booking to WhatsApp
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Smart Customer Sign-Up / Log In / Profile Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true">
+    <div class="modal-card shoot-modal-card">
+      <button type="button" class="icon-close-btn modal-close" id="closeAuthModalBtn" aria-label="Close Account">✕</button>
+      <h3 id="authModalHeading" class="auth-modal-center-title">Sign up</h3>
+
+      <!-- Logged-In Customer / Owner Profile Editor -->
+      <div id="authLoggedInView" class="auth-profile-view hidden">
+        <div class="auth-profile-header">
+          <div class="dropzone dropzone--avatar" id="profileAvatarDropzone" title="Drag & Drop or Click to change Profile Photo">
+            <input type="file" id="profileAvatarFile" accept="image/*" class="dropzone-input" />
+            <img id="authProfileAvatarImg" src="assets/images/owner-sandaru.jpg" alt="Profile Photo" class="profile-avatar-lg" />
+            <span class="avatar-edit-badge">📷</span>
+          </div>
+          <div>
+            <div class="profile-badges-row">
+              <span class="tag tag-rent" id="authProfileMethod">SMS</span>
+              <span class="tag" id="authProfileApprovalBadge">Pending Approval</span>
+            </div>
+            <h4 id="authProfileName">Customer Name</h4>
+            <p id="authProfileIdentifier" class="profile-sub-text"></p>
+          </div>
+        </div>
+
+        <!-- Studio Manager Option: Strictly visible ONLY when signed in with Owner Email -->
+        <button type="button" class="btn btn-primary btn-full hidden" id="goToOwnerControlBtn">
+          ⚙️ Studio Manager
+        </button>
+
+        <form id="profileUpdateForm" class="checkout-form">
+          <div class="form-row">
+            <label>
+              <span>Edit Full Name *</span>
+              <input type="text" id="editProfileName" required />
+            </label>
+            <label>
+              <span>Phone / WhatsApp *</span>
+              <input type="tel" id="editProfilePhone" required />
+            </label>
+          </div>
+          <label>
+            <span>Email Address (for Order Emails)</span>
+            <input type="email" id="editProfileEmail" placeholder="you@gmail.com" />
+          </label>
+          <div class="form-row">
+            <label>
+              <span>Delivery Address *</span>
+              <input type="text" id="editProfileAddress" required placeholder="House No, Street, City" />
+            </label>
+            <label>
+              <span>Postal Code *</span>
+              <input type="text" id="editProfilePostal" required placeholder="e.g. 70200" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Save Profile Changes</button>
+        </form>
+
+        <button type="button" class="btn btn-outline btn-full" id="customerSignOutBtn">Log Out / Switch Account</button>
+      </div>
+
+      <!-- Guest View: Clean Daraz-Style LK +94 SMS Sign Up + OTP + Log in Now + Google/Facebook -->
+      <div id="authGuestView">
+        <!-- Sign Up Flow -->
+        <div id="signupFlowPane">
+          <!-- Step 1: Phone LK +94 + Terms + Send code via SMS -->
+          <div id="smsStep1Box">
+            <div class="lk-phone-row">
+              <div class="lk-prefix-box">
+                <small>LK</small><strong>+94</strong>
+              </div>
+              <input
+                type="tel"
+                id="signupLkPhoneInput"
+                class="lk-phone-input"
+                placeholder="Please enter your phone number"
+                maxlength="12"
+              />
+            </div>
+
+            <label class="terms-check-row">
+              <input type="checkbox" id="signupTermsCheck" checked />
+              <span>
+                By creating and/or using your account, you agree to our
+                <button type="button" class="inline-policy-link" data-policy-type="terms">Terms of Use</button>
+                and
+                <button type="button" class="inline-policy-link" data-policy-type="privacy">Privacy Policy</button>.
+              </span>
+            </label>
+
+            <button type="button" class="btn-sms-cta" id="sendSmsCodeBtn">
+              <span aria-hidden="true">📱</span>
+              <span>Send code via SMS</span>
+            </button>
+          </div>
+
+          <!-- Step 2: 6-Digit Verification Code + Profile & Email Details -->
+          <form id="customerSignupForm" class="checkout-form hidden">
+            <div class="otp-banner" id="otpCodeNotice">
+              <span>Enter 6-digit verification code sent to <strong id="otpTargetPhone">+94</strong></span>
+              <small id="otpDemoHint"></small>
+            </div>
+
+            <div class="otp-row">
+              <input
+                type="text"
+                id="signupOtpInput"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="Enter 6-digit code"
+              />
+              <button type="button" class="btn btn-outline btn-sm" id="resendOtpBtn">Resend</button>
+              <button type="button" class="btn btn-outline btn-sm" id="changePhoneBtn">Edit No.</button>
+            </div>
+
+            <div class="form-row">
+              <label>
+                <span>Full Name *</span>
+                <input type="text" id="signupFullName" required placeholder="e.g. Nimal Perera" />
+              </label>
+              <label>
+                <span>Email (for Confirmation Emails) *</span>
+                <input type="email" id="signupEmail" required placeholder="you@gmail.com" />
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label>
+                <span>Delivery Address *</span>
+                <input type="text" id="signupAddress" required placeholder="House No, Street, Town" />
+              </label>
+              <label>
+                <span>Postal Code *</span>
+                <input type="text" id="signupPostalCode" required placeholder="e.g. 70200" />
+              </label>
+            </div>
+
+            <label>
+              <span>Create Password *</span>
+              <input type="password" id="signupPassword" required minlength="4" placeholder="At least 4 characters" />
+            </label>
+
+            <button type="submit" class="btn-sms-cta">Verify &amp; Create Account</button>
+          </form>
+
+          <!-- Already have an account? Log in Now -->
+          <div class="auth-switch-prompt">
+            Already have an account?
+            <button type="button" class="inline-policy-link" id="switchToLoginBtn">Log in Now</button>
+          </div>
+
+          <!-- Or, sign up with Google / Facebook -->
+          <div class="auth-social-divider"><span>Or, sign up with</span></div>
+
+          <div class="social-auth-row">
+            <button type="button" class="social-pill-btn" data-social-signup="Google">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/>
+                <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.6-.4-2.5s.2-1.7.4-2.5L1.6 7C.6 9 0 11.2 0 13.5s.6 4.5 1.6 6.5l3.7-2.8z"/>
+                <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.9C3.5 21.4 7.4 24 12 24z"/>
+              </svg>
+              <span>Google</span>
+            </button>
+            <button type="button" class="social-pill-btn" data-social-signup="Facebook">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <circle cx="12" cy="12" r="11" fill="#1877F2"/>
+                <path fill="#fff" d="M15.1 12.6l.4-2.6h-2.5V8.3c0-.7.3-1.4 1.5-1.4h1.1V4.7s-1-.2-2-.2c-2.1 0-3.4 1.2-3.4 3.5v2H8v2.6h2.2V19h2.8v-6.4h2.1z"/>
+              </svg>
+              <span>Facebook</span>
+            </button>
+          </div>
+
+          <!-- Smart Social Account Chooser Panel (opens when clicking Google or Facebook) -->
+          <div class="smart-account-chooser hidden" id="smartAccountChooser">
+            <div class="chooser-title" id="chooserTitle">Choose a Google Account:</div>
+            <div class="remembered-accounts-list" id="rememberedAccountsList"></div>
+            <form id="socialQuickCompleteForm" class="checkout-form" style="margin-top:0.5rem;">
+              <input type="text" id="socialEmailOrFbInput" required placeholder="Enter your Google email (e.g. kasun@gmail.com)" />
+              <div class="form-row">
+                <input type="text" id="socialFullNameInput" required placeholder="Full Name" />
+                <input type="tel" id="socialPhoneInput" required placeholder="Phone (077 XXX XXXX)" />
+              </div>
+              <div class="form-row">
+                <input type="text" id="socialAddressInput" required placeholder="Delivery Address" />
+                <input type="text" id="socialPostalInput" required placeholder="Postal Code" />
+              </div>
+              <input type="password" id="socialPasswordInput" required minlength="4" placeholder="Create Password" />
+              <button type="submit" class="btn btn-primary btn-sm btn-full" id="socialCompleteBtn">Continue &amp; Sign Up</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Returning Customer / Owner Log In View -->
+        <div id="loginFlowPane" class="hidden">
+          <div id="quickLoginAccountsBox" class="remembered-login-box hidden">
+            <p class="chooser-title">One-Tap Remembered Accounts:</p>
+            <div class="remembered-accounts-list" id="quickLoginAccountsList"></div>
+          </div>
+
+          <form id="customerLoginForm" class="checkout-form">
+            <label>
+              <span>Phone Number, Email, or Facebook Name *</span>
+              <input type="text" id="loginIdentifierInput" required placeholder="077 XXX XXXX or you@gmail.com" />
+            </label>
+            <label>
+              <span>Password *</span>
+              <input type="password" id="loginPasswordInput" required placeholder="Enter password" />
+            </label>
+            <button type="submit" class="btn-sms-cta">Log In</button>
+          </form>
+
+          <div class="auth-switch-prompt">
+            New to DRIO Studio?
+            <button type="button" class="inline-policy-link" id="switchToSignupBtn">Sign up Now</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner Customer Full Account Details Modal -->
+  <div class="modal-backdrop hidden" id="customerDetailsModal" role="dialog" aria-modal="true">
+    <div class="modal-card shoot-modal-card">
+      <button type="button" class="icon-close-btn modal-close" id="closeCustDetailsBtn" aria-label="Close Details">✕</button>
+      <span class="eyebrow">CUSTOMER ACCOUNT DETAILS</span>
+      <h3 id="custDetailName">Customer</h3>
+      <div class="cust-detail-grid" id="custDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
