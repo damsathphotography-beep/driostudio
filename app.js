@@ -2893,24 +2893,34 @@
     bindEvents();
     initChristmasSnow();
 
-    if (firestoreDb) {
-      firestoreDb.collection('customers').orderBy('updatedAt', 'desc').limit(200).onSnapshot(
-        (snap) => {
-          const remoteCusts = snap.docs.map((d) => d.data()).filter(Boolean);
-          if (remoteCusts.length) {
+    if (firestoreDb && firebaseAuth) {
+      const loadAndWatchCustomers = () => {
+        firestoreDb.collection('customers').limit(200).onSnapshot(
+          (snap) => {
+            const remoteCusts = snap.docs.map((d) => d.data()).filter(Boolean);
             const byId = new Map();
-            remoteCusts.forEach((rc) => byId.set(String(rc.customerId), rc));
+            remoteCusts.forEach((rc) => {
+              const key = String(rc.customerId || rc.email || rc.phone || Math.random());
+              byId.set(key, rc);
+            });
             state.customers.forEach((lc) => {
-              if (!byId.has(String(lc.customerId))) byId.set(String(lc.customerId), lc);
+              const key = String(lc.customerId || lc.email || lc.phone || Math.random());
+              if (!byId.has(key)) byId.set(key, lc);
             });
             state.customers = Array.from(byId.values());
             localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
             syncCustomerToUI();
             renderAdminCustomers();
-          }
-        },
-        (err) => console.warn('Firestore customers listener notice:', err)
-      );
+          },
+          (err) => console.warn('Firestore customers listener notice:', err)
+        );
+      };
+
+      firebaseAuth.onAuthStateChanged((user) => {
+        if (user && isOwnerEmail(user.email)) {
+          loadAndWatchCustomers();
+        }
+      });
     }
 
     navigateToPage(resolveInitialPage(), false);
