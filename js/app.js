@@ -53,6 +53,15 @@
     }
   }
 
+  async function deleteDocFromFirestore(collectionName, docId) {
+    if (!firestoreDb || !docId) return;
+    try {
+      await firestoreDb.collection(collectionName).doc(String(docId)).delete();
+    } catch (err) {
+      console.warn(`Firestore ${collectionName} delete skipped:`, err);
+    }
+  }
+
   function toGreenApiChatId(phoneOrWa) {
     const digits = String(phoneOrWa || '').replace(/\D/g, '');
     if (!digits) return '';
@@ -2048,22 +2057,26 @@
       state.customPortfolio = state.customPortfolio.filter((x) => x.id !== id);
       if (!state.deletedIds.portfolio.includes(id)) state.deletedIds.portfolio.push(id);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_PORTFOLIO, JSON.stringify(state.customPortfolio));
+      deleteDocFromFirestore('portfolio', id);
       renderPortfolio();
     } else if (kind === 'products') {
       state.customGear = state.customGear.filter((x) => x.id !== id);
       if (!state.deletedIds.products.includes(id)) state.deletedIds.products.push(id);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_GEAR, JSON.stringify(state.customGear));
+      deleteDocFromFirestore('products', id);
       renderBuyGear();
       renderRentGear();
     } else if (kind === 'frames') {
       state.customFrames = state.customFrames.filter((x) => x.id !== id);
       if (!state.deletedIds.frames.includes(id)) state.deletedIds.frames.push(id);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_FRAMES, JSON.stringify(state.customFrames));
+      deleteDocFromFirestore('frames', id);
       renderFrames();
     } else if (kind === 'comments') {
       state.customComments = state.customComments.filter((x) => x.id !== id);
       if (!state.deletedIds.comments.includes(id)) state.deletedIds.comments.push(id);
       localStorage.setItem(STORAGE_KEYS.CUSTOM_COMMENTS, JSON.stringify(state.customComments));
+      deleteDocFromFirestore('comments', id);
       renderComments();
     }
     localStorage.setItem(STORAGE_KEYS.DELETED_IDS, JSON.stringify(state.deletedIds));
@@ -2926,6 +2939,95 @@
     renderBag();
     bindEvents();
     initChristmasSnow();
+
+    if (firestoreDb) {
+      const mergeRemoteCatalog = (remoteDocs, defaultsList, customKey, remoteKey, renderFn) => {
+        const defaultIds = new Set((defaultsList || []).map((d) => d.id));
+        const remoteMap = new Map();
+        remoteDocs.forEach((doc) => {
+          if (doc && doc.id) remoteMap.set(doc.id, doc);
+        });
+
+        // Default items removed from Firestore are treated as deleted
+        const nextDeleted = new Set(state.deletedIds[remoteKey] || []);
+        defaultIds.forEach((id) => {
+          if (!remoteMap.has(id)) {
+            nextDeleted.add(id);
+          } else {
+            nextDeleted.delete(id);
+          }
+        });
+        state.deletedIds[remoteKey] = Array.from(nextDeleted);
+        localStorage.setItem(STORAGE_KEYS.DELETED_IDS, JSON.stringify(state.deletedIds));
+
+        const customItems = Array.from(remoteMap.values())
+          .filter((d) => !defaultIds.has(d.id))
+          .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+
+        state[customKey] = customItems;
+        localStorage.setItem(STORAGE_KEYS[customKey === 'customFrames' ? 'CUSTOM_FRAMES' : customKey === 'customGear' ? 'CUSTOM_GEAR' : 'CUSTOM_PORTFOLIO'], JSON.stringify(customItems));
+        renderFn();
+        if (state.activePage === 'control-panel') renderAdminCatalogLists();
+      };
+
+      firestoreDb.collection('frames').onSnapshot(
+        (snap) => {
+          if (snap.empty && !state.customFrames.length) return;
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          mergeRemoteCatalog(docs, window.DRIO_FRAMES, 'customFrames', 'frames', renderFrames);
+        },
+        (err) => console.warn('Firestore frames listener notice:', err)
+      );
+
+      firestoreDb.collection('products').onSnapshot(
+        (snap) => {
+          if (snap.empty && !state.customGear.length) return;
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          mergeRemoteCatalog(docs, window.DRIO_PRODUCTS, 'customGear', 'products', () => {
+            renderBuyGear();
+            renderRentGear();
+          });
+        },
+        (err) => console.warn('Firestore products listener notice:', err)
+      );
+
+      firestoreDb.collection('portfolio').onSnapshot(
+        (snap) => {
+          if (snap.empty && !state.customPortfolio.length) return;
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          mergeRemoteCatalog(docs, window.DRIO_PORTFOLIO, 'customPortfolio', 'portfolio', renderPortfolio);
+        },
+        (err) => console.warn('Firestore portfolio listener notice:', err)
+      );
+
+      firestoreDb.collection('config').doc('thankYouOverrides').onSnapshot(
+        (docSnap) => {
+          if (docSnap.exists) {
+            state.tyOverrides = docSnap.data();
+            localStorage.setItem(STORAGE_KEYS.TY_OVERRIDES, JSON.stringify(state.tyOverrides));
+            renderThankYouSizeButtons();
+            updateThankYouSummaryUI();
+          }
+        },
+        (err) => console.warn('Firestore config listener notice:', err)
+      );
+
+      firestoreDb.collection('comments').limit(100).onSnapshot(
+        (snap) => {
+          if (snap.empty && !state.customComments.length) return;
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const defaultIds = new Set((window.DRIO_INITIAL_COMMENTS || []).map((c) => c.id));
+          const customComments = docs
+            .filter((c) => !defaultIds.has(c.id))
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+          state.customComments = customComments;
+          localStorage.setItem(STORAGE_KEYS.CUSTOM_COMMENTS, JSON.stringify(customComments.slice(0, 60)));
+          renderComments();
+          if (state.activePage === 'control-panel') renderAdminCatalogLists();
+        },
+        (err) => console.warn('Firestore comments listener notice:', err)
+      );
+    }
 
     if (firestoreDb && firebaseAuth) {
       const loadAndWatchCustomers = () => {
