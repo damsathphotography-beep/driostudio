@@ -164,8 +164,13 @@
       start: todayISO(),
       end: addDaysISO(todayISO(), 1)
     }),
-    adminUnlocked: false
+    adminUnlocked: false,
+    activeChatOrderId: '',
+    activeChatRole: 'customer',
+    chatUnsubscribe: null
   };
+
+  const ORDER_STATUS_STEPS = ['Placed', 'Confirming', 'Packed', 'Shipped', 'Delivered', 'Cancelled'];
 
   function stripHeavyMediaForStorage(list) {
     return (list || []).slice(0, 200).map((c) => {
@@ -1477,6 +1482,272 @@
     window.open(waUrl, '_blank', 'noopener');
   }
 
+
+  function buildOwnerWhatsappAlert(eventType, order) {
+    const items = [order.buyItemsSummary, order.rentItemsSummary].filter((x) => x && x !== '-').join(' | ');
+    if (eventType === 'ORDER_CANCELLED') {
+      return [
+        '*DRIO STUDIO — ORDER CANCELLED ❌*',
+        `Order ID: ${order.orderId}`,
+        `Customer: ${order.customerName} (${order.customerPhone})`,
+        `Total: ${formatLkr(order.totalLkr)}`,
+        `Items: ${items || '-'}`,
+        'Status: Cancelled'
+      ].join('\n');
+    }
+    if (eventType === 'ORDER_DELIVERED') {
+      return [
+        '*DRIO STUDIO — ORDER CONFIRMED / DELIVERED ✅*',
+        `Order ID: ${order.orderId}`,
+        `Customer: ${order.customerName} (${order.customerPhone})`,
+        `Total: ${formatLkr(order.totalLkr)}`
+      ].join('\n');
+    }
+    return [
+      `*DRIO STUDIO — NEW ${order.orderType || 'ORDER'} 📦*`,
+      `Order ID: ${order.orderId}`,
+      `Customer: ${order.customerName} (${order.customerPhone})`,
+      `Fulfillment: ${order.fulfillment || '-'}`,
+      `Items: ${items || '-'}`,
+      `Total: ${formatLkr(order.totalLkr)}`,
+      order.notes && order.notes !== '-' ? `Notes: ${order.notes}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  async function notifyOwnerSilently(eventType, order) {
+    const ownerChatId = toGreenApiChatId(window.DRIO_CONFIG?.whatsappNumber || '94775818552');
+    const msg = buildOwnerWhatsappAlert(eventType, order);
+
+    await sendToGoogleSheet({
+      recordType: eventType,
+      orderId: order.orderId,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      customerEmail: order.customerEmail || '-',
+      totalLkr: order.totalLkr || 0,
+      status: order.status || eventType,
+      trackingNumber: order.trackingNumber || '',
+      courier: order.courier || '',
+      whatsappTarget: window.DRIO_CONFIG?.whatsappNumber || '94775818552',
+      ownerEmail: window.DRIO_CONFIG?.ownerEmail || 'damsathphotography@gmail.com',
+      whatsappMessage: msg
+    });
+
+    await sendGreenApiWhatsApp(ownerChatId, msg);
+  }
+
+  function getOrderStatusStepIndex(status) {
+    const s = String(status || 'Placed');
+    if (s === 'Sent to WhatsApp' || s === 'New Shoot Inquiry') return 0;
+    const idx = ORDER_STATUS_STEPS.indexOf(s);
+    return idx === -1 ? 0 : idx;
+  }
+
+  function renderCustomerOrders() {
+    const wrap = document.getElementById('customerOrdersList');
+    if (!wrap) return;
+    const c = state.currentCustomer;
+    if (!c) {
+      wrap.innerHTML = `<p class="section-subtitle">Log in to view your orders, tracking numbers, and chat.</p>`;
+      return;
+    }
+
+    const phoneDigits = String(c.phone || '').replace(/\D/g, '').slice(-9);
+    const emailLower = String(c.email || '').trim().toLowerCase();
+    const myOrders = state.orders.filter((o) => {
+      const oPhone = String(o.customerPhone || '').replace(/\D/g, '').slice(-9);
+      const oEmail = String(o.customerEmail || '').trim().toLowerCase();
+      return (emailLower && oEmail && oEmail === emailLower) || (phoneDigits && oPhone && oPhone === phoneDigits);
+    });
+
+    if (!myOrders.length) {
+      wrap.innerHTML = `<p class="section-subtitle">No orders found under your account yet.</p>`;
+      return;
+    }
+
+    wrap.innerHTML = myOrders.map((o) => {
+      const status = o.status || 'Placed';
+      const stepIdx = getOrderStatusStepIndex(status);
+      const canCancel = status !== 'Cancelled' && status !== 'Delivered' && status !== 'Shipped';
+      const canConfirm = status !== 'Cancelled' && status !== 'Delivered';
+      const items = [o.buyItemsSummary, o.rentItemsSummary].filter((x) => x && x !== '-').join(' / ');
+      const trackHtml = o.trackingNumber
+        ? `<div style="font-size:0.85rem;margin-top:0.35rem;"><strong>Tracking:</strong> <code>${escapeHtml(o.courier || 'Courier')}</code> — <code>${escapeHtml(o.trackingNumber)}</code> ${o.trackingUrl ? `<a href="${escapeHtml(o.trackingUrl)}" target="_blank" rel="noopener">Track ↗</a>` : ''}</div>`
+        : `<div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.35rem;">Tracking number: Pending assignment by studio</div>`;
+
+      return `
+        <div class="manage-item-row" style="flex-direction:column;align-items:stretch;gap:0.45rem;padding:0.75rem;border:1px solid var(--border-color,#333);border-radius:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <div>
+              <strong><code>${escapeHtml(o.orderId)}</code></strong>
+              <small style="color:var(--text-muted);margin-left:0.35rem;">${escapeHtml(o.timestamp || '')}</small>
+            </div>
+            <span class="status-badge status-badge--${escapeHtml(status.toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(status)}</span>
+          </div>
+          <div style="font-size:0.86rem;">${escapeHtml(items || '-')} — <strong>${formatLkr(o.totalLkr)}</strong></div>
+          <div style="font-size:0.78rem;color:var(--text-muted);">Progress: ${ORDER_STATUS_STEPS.slice(0, 5).map((st, i) => (i <= stepIdx && status !== 'Cancelled' ? `● ${st}` : `○ ${st}`)).join(' → ')}</div>
+          ${trackHtml}
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.25rem;">
+            <button type="button" class="btn btn-outline btn-sm" data-open-chat-order="${escapeHtml(o.orderId)}" data-chat-role="customer">💬 Chat with Studio</button>
+            ${canConfirm ? `<button type="button" class="btn btn-primary btn-sm" data-confirm-order="${escapeHtml(o.orderId)}">✅ Confirm Received</button>` : ''}
+            ${canCancel ? `<button type="button" class="remove-item-btn" data-cancel-order="${escapeHtml(o.orderId)}">Cancel Order</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function cancelCustomerOrder(orderId) {
+    const idx = state.orders.findIndex((o) => o.orderId === orderId);
+    if (idx === -1) return;
+    const currentStatus = state.orders[idx].status || 'Placed';
+    if (currentStatus === 'Shipped' || currentStatus === 'Delivered') {
+      showToast('Shipped or delivered orders cannot be cancelled directly. Use Chat.');
+      return;
+    }
+    state.orders[idx] = {
+      ...state.orders[idx],
+      status: 'Cancelled',
+      cancelledAt: new Date().toISOString()
+    };
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders.slice(0, 200)));
+    await syncRecordToFirestore('orders', orderId, state.orders[idx]);
+    await notifyOwnerSilently('ORDER_CANCELLED', state.orders[idx]);
+    renderCustomerOrders();
+    renderAdminOrders();
+    showToast(`Order ${orderId} cancelled. Studio notified on WhatsApp.`);
+  }
+
+  async function confirmOrderDelivered(orderId) {
+    const idx = state.orders.findIndex((o) => o.orderId === orderId);
+    if (idx === -1) return;
+    state.orders[idx] = {
+      ...state.orders[idx],
+      status: 'Delivered',
+      deliveredAt: new Date().toISOString()
+    };
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders.slice(0, 200)));
+    await syncRecordToFirestore('orders', orderId, state.orders[idx]);
+    await notifyOwnerSilently('ORDER_DELIVERED', state.orders[idx]);
+    renderCustomerOrders();
+    renderAdminOrders();
+    showToast(`Order ${orderId} confirmed as Delivered ✅`);
+  }
+
+  async function saveAdminOrderTracking(orderId) {
+    const idx = state.orders.findIndex((o) => o.orderId === orderId);
+    if (idx === -1) return;
+    const statusEl = document.querySelector(`[data-order-status-select="${orderId}"]`);
+    const courierEl = document.querySelector(`[data-order-courier-input="${orderId}"]`);
+    const trackEl = document.querySelector(`[data-order-tracking-input="${orderId}"]`);
+    const urlEl = document.querySelector(`[data-order-trackurl-input="${orderId}"]`);
+
+    state.orders[idx] = {
+      ...state.orders[idx],
+      status: statusEl ? statusEl.value : state.orders[idx].status,
+      courier: courierEl ? courierEl.value.trim() : (state.orders[idx].courier || ''),
+      trackingNumber: trackEl ? trackEl.value.trim() : (state.orders[idx].trackingNumber || ''),
+      trackingUrl: urlEl ? urlEl.value.trim() : (state.orders[idx].trackingUrl || ''),
+      updatedAt: new Date().toISOString()
+    };
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders.slice(0, 200)));
+    await syncRecordToFirestore('orders', orderId, state.orders[idx]);
+    await sendToGoogleSheet({
+      recordType: 'ORDER_TRACKING_UPDATE',
+      orderId,
+      status: state.orders[idx].status,
+      courier: state.orders[idx].courier,
+      trackingNumber: state.orders[idx].trackingNumber,
+      customerPhone: state.orders[idx].customerPhone,
+      customerEmail: state.orders[idx].customerEmail || '-'
+    });
+    renderAdminOrders();
+    renderCustomerOrders();
+    showToast(`Updated ${orderId} tracking & status!`);
+  }
+
+  function openOrderChatModal(orderId, role = 'customer') {
+    const order = state.orders.find((o) => o.orderId === orderId);
+    state.activeChatOrderId = orderId;
+    state.activeChatRole = role;
+    document.getElementById('orderChatTitle').textContent = `Order Chat — ${orderId}`;
+    document.getElementById('orderChatSubtitle').textContent = order
+      ? `${order.customerName} (${order.customerPhone}) • Status: ${order.status || 'Placed'}`
+      : 'Messages sync in real time.';
+    document.getElementById('orderChatModal').classList.remove('hidden');
+
+    if (typeof state.chatUnsubscribe === 'function') {
+      state.chatUnsubscribe();
+      state.chatUnsubscribe = null;
+    }
+
+    const listEl = document.getElementById('orderChatMessages');
+    const localKey = `drio_order_chat_${orderId}`;
+    const renderMsgs = (msgs) => {
+      if (!msgs.length) {
+        listEl.innerHTML = `<p class="section-subtitle" style="margin:0;">No messages yet. Start the conversation below.</p>`;
+        return;
+      }
+      listEl.innerHTML = msgs.map((m) => {
+        const isOwner = m.senderRole === 'owner';
+        return `<div style="padding:0.45rem 0.65rem;border-radius:8px;background:${isOwner ? 'rgba(245,196,81,0.18)' : 'rgba(59,130,246,0.14)'};align-self:${isOwner ? 'flex-start' : 'flex-end'};max-width:85%;">
+          <div style="font-size:0.75rem;opacity:0.78;"><strong>${escapeHtml(m.senderName || m.senderRole)}</strong> • ${escapeHtml((m.createdAt || '').slice(0, 16).replace('T', ' '))}</div>
+          <div style="font-size:0.9rem;">${escapeHtml(m.text)}</div>
+        </div>`;
+      }).join('');
+      listEl.scrollTop = listEl.scrollHeight;
+    };
+
+    renderMsgs(safeJsonParse(localStorage.getItem(localKey), []));
+
+    if (firestoreDb) {
+      state.chatUnsubscribe = firestoreDb
+        .collection('orderChats')
+        .doc(String(orderId))
+        .collection('messages')
+        .orderBy('createdAt', 'asc')
+        .onSnapshot((snap) => {
+          const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          localStorage.setItem(localKey, JSON.stringify(msgs.slice(-100)));
+          renderMsgs(msgs);
+        }, () => {});
+    }
+  }
+
+  async function sendOrderChatMessage(orderId, role, text) {
+    const clean = String(text || '').trim();
+    if (!clean || !orderId) return;
+    const msgObj = {
+      senderRole: role,
+      senderName: role === 'owner'
+        ? (window.DRIO_CONFIG?.ownerName || 'DRIO Studio Owner')
+        : (state.currentCustomer?.fullName || 'Customer'),
+      text: clean,
+      createdAt: new Date().toISOString()
+    };
+    const localKey = `drio_order_chat_${orderId}`;
+    const existing = safeJsonParse(localStorage.getItem(localKey), []);
+    existing.push(msgObj);
+    localStorage.setItem(localKey, JSON.stringify(existing.slice(-100)));
+
+    if (firestoreDb) {
+      try {
+        await firestoreDb.collection('orderChats').doc(String(orderId)).collection('messages').add(msgObj);
+      } catch (err) {
+        console.warn('Order chat firestore write skipped:', err);
+      }
+    }
+
+    if (role === 'customer') {
+      await sendToGoogleSheet({
+        recordType: 'ORDER_CHAT_EMAIL_ALERT',
+        orderId,
+        customerName: msgObj.senderName,
+        message: clean,
+        ownerEmail: window.DRIO_CONFIG?.ownerEmail || 'damsathphotography@gmail.com'
+      });
+    }
+  }
+
   async function handleOrderSubmit(e) {
     e.preventDefault();
     if (state.currentCustomer && state.currentCustomer.accountStatus === 'Banned') {
@@ -1592,13 +1863,20 @@
       status: 'Sent to WhatsApp'
     };
 
+    payload.status = 'Placed';
+    payload.courier = '';
+    payload.trackingNumber = '';
+    payload.trackingUrl = '';
     const sheetResult = await sendToGoogleSheet(payload);
 
-    saveOrderLocally({
+    const orderRecord = {
       ...payload,
       timestamp: new Date().toLocaleString('en-LK'),
       sheetSynced: sheetResult.recorded
-    });
+    };
+    saveOrderLocally(orderRecord);
+    await notifyOwnerSilently('ORDER_PLACED', orderRecord);
+    renderCustomerOrders();
 
     const lines = [
       `*DRIO STUDIO — NEW ${orderType} ORDER*`,
@@ -1634,8 +1912,6 @@
     lines.push(`*Estimated Grand Total: ${formatLkr(breakdown.grandTotal)}*`);
     if (notes) lines.push(`Notes: ${notes}`);
 
-    openWhatsAppMessage(lines.join('\n'));
-
     state.cart = [];
     saveCart();
     renderBuyGear();
@@ -1644,11 +1920,9 @@
     closeBagDrawer();
 
     submitBtn.disabled = false;
-    submitBtn.textContent =
-      window.DRIO_TRANSLATIONS[state.lang]?.checkoutBtn ||
-      'Send Order to WhatsApp (077 581 8552)';
+    submitBtn.textContent = 'Place Order';
 
-    showToast(`Order ${orderId} opened in WhatsApp!`);
+    showToast(`Order ${orderId} placed! Studio notified on WhatsApp.`);
   }
 
   /* ==================== SHOOT BOOKING MODAL ==================== */
@@ -1952,6 +2226,10 @@
       .map((o) => {
         const items = [o.buyItemsSummary, o.rentItemsSummary].filter((x) => x && x !== '-').join(' / ');
         const nicLine = o.customerNic && o.customerNic !== '-' ? `<br/><small>NIC: ${escapeHtml(o.customerNic)}</small>` : '';
+        const curStatus = o.status || 'Placed';
+        const statusOptions = ORDER_STATUS_STEPS.map(
+          (st) => `<option value="${st}" ${curStatus === st ? 'selected' : ''}>${st}</option>`
+        ).join('');
         return `
           <tr>
             <td>${escapeHtml(o.timestamp || '')}</td>
@@ -1960,7 +2238,18 @@
             <td>${escapeHtml(o.customerName)}<br/><small>${escapeHtml(o.customerPhone)}</small>${nicLine}</td>
             <td>${escapeHtml(items)}</td>
             <td>${formatLkr(o.totalLkr)}</td>
-            <td>${o.sheetSynced ? '✅ Synced' : '💾 Local'}</td>
+            <td>
+              <select data-order-status-select="${escapeHtml(o.orderId)}" style="margin-bottom:0.25rem;">${statusOptions}</select>
+              <input type="text" placeholder="Courier" value="${escapeHtml(o.courier || '')}" data-order-courier-input="${escapeHtml(o.orderId)}" style="width:95px;margin-bottom:0.2rem;" />
+              <input type="text" placeholder="Tracking #" value="${escapeHtml(o.trackingNumber || '')}" data-order-tracking-input="${escapeHtml(o.orderId)}" style="width:120px;margin-bottom:0.2rem;" />
+              <input type="text" placeholder="Track URL" value="${escapeHtml(o.trackingUrl || '')}" data-order-trackurl-input="${escapeHtml(o.orderId)}" style="width:120px;" />
+            </td>
+            <td>
+              <div class="action-row-sm" style="flex-direction:column;">
+                <button type="button" class="btn btn-primary btn-sm" data-save-order-track="${escapeHtml(o.orderId)}">Save</button>
+                <button type="button" class="btn btn-outline btn-sm" data-open-chat-order="${escapeHtml(o.orderId)}" data-chat-role="owner">Chat</button>
+              </div>
+            </td>
           </tr>`;
       })
       .join('');
