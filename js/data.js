@@ -1,7 +1,8 @@
 /**
  * DRIO Studio — Central Configuration & Catalog Data
- * Edit studio contact info, Firebase config, Green-API settings,
- * Google Sheet Webhook URL, Portfolio, Store/Rent Gear, Frames, Cards & Packages.
+ * Edit studio contact info, Firebase config, proxy endpoints,
+ * Portfolio, Store/Rent Gear, Frames, Cards & Packages.
+ * NOTE: Never store admin PINs, API tokens, or private keys in frontend files.
  */
 
 window.DRIO_CONFIG = {
@@ -19,11 +20,10 @@ window.DRIO_CONFIG = {
   address: '898, 5th Mile Post, Panamura, Embilipitiya',
   mapQueryUrl: 'https://www.google.com/maps/search/?api=1&query=Panamura+Embilipitiya+Sri+Lanka',
   currency: 'LKR',
-  adminPin: '2027Drio',
-  // Deployed Google Apps Script Web App URL (/exec) for silent background logging:
-  googleSheetWebhookUrl:
-    'https://script.google.com/macros/s/AKfycbxBkTzsMR21WoAhz9R_xS6lwUud6pE_3IBsO5xYp7XKXCrh_m_Z-ZNpjduwqZIxhJYt5Q/exec',
-  // Firebase Web Configuration
+  // Server-side / proxy endpoints (populate after deploying backend/Apps Script proxy)
+  whatsappProxyUrl: '',
+  googleSheetWebhookUrl: '',
+  // Firebase Web Configuration (public client identifiers only)
   firebaseConfig: {
     apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
     authDomain: 'drio-studio.firebaseapp.com',
@@ -33,9 +33,9 @@ window.DRIO_CONFIG = {
     appId: '1:633258501025:web:a8a4adbda3167476fc61e0',
     measurementId: 'G-T41VCKEDWS'
   },
-  // Green-API WhatsApp Configuration (add apiTokenInstance when ready to send live WhatsApp OTPs)
+  // Keep tokens empty on client; use server-side secrets/proxy for live WhatsApp sends
   greenApi: {
-    idInstance: '710722856019',
+    idInstance: '',
     apiTokenInstance: '',
     apiBaseUrl: 'https://api.green-api.com'
   }
