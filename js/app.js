@@ -18,7 +18,7 @@
     RENT_DATES: 'drio_rent_dates_v1'
   };
 
-  const VALID_PAGES = ['home', 'shoots', 'buy', 'rent', 'prints', 'packages', 'control-panel'];
+  const VALID_PAGES = ['home', 'shoots', 'buy', 'rent', 'prints', 'packages', 'profile', 'control-panel'];
 
   let firebaseApp = null;
   let firebaseAuth = null;
@@ -145,6 +145,8 @@
     pendingGearUpload: '',
     pendingFrameUpload: '',
     pendingCommentMedia: null,
+    pendingFrameOrderPhoto: '',
+    darazOrderTab: 'all',
     cart: safeJsonParse(localStorage.getItem(STORAGE_KEYS.CART), []),
     orders: safeJsonParse(localStorage.getItem(STORAGE_KEYS.ORDERS), []),
     customers: safeJsonParse(localStorage.getItem(STORAGE_KEYS.CUSTOMERS), []),
@@ -365,6 +367,9 @@
 
     document.getElementById('mobileNav').classList.remove('open');
 
+    if (target === 'profile') {
+      renderProfilePage();
+    }
     if (target === 'control-panel') {
       document.getElementById('webhookUrlInput').value = getWebhookUrl();
       renderAdminCustomers();
@@ -1543,6 +1548,117 @@
     return idx === -1 ? 0 : idx;
   }
 
+
+  function mapOrderToDarazBucket(status) {
+    const s = String(status || 'Placed').toLowerCase();
+    if (s === 'cancelled') return 'cancelled';
+    if (s === 'delivered' || s === 'completed') return 'completed';
+    if (s === 'shipped' || s === 'out for delivery' || s === 'to receive') return 'to-receive';
+    if (s === 'packed' || s === 'packing' || s === 'confirming' || s === 'to ship') return 'to-ship';
+    return 'to-pay';
+  }
+
+  function renderProfilePage() {
+    const guestGate = document.getElementById('profilePageGuestGate');
+    const content = document.getElementById('profilePageContent');
+    if (!guestGate || !content) return;
+
+    const c = state.currentCustomer;
+    if (!c) {
+      guestGate.classList.remove('hidden');
+      content.classList.add('hidden');
+      return;
+    }
+
+    guestGate.classList.add('hidden');
+    content.classList.remove('hidden');
+
+    document.getElementById('profilePageName').textContent = c.fullName || 'Customer';
+    document.getElementById('profilePageMeta').textContent = `${c.email || c.contactIdentifier || ''} • ${c.phone || ''}`;
+    const initialLetter = encodeURIComponent((c.fullName || 'U').trim().charAt(0).toUpperCase() || 'U');
+    const fallbackAvatar = `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><rect width='120' height='120' fill='%23232836'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23f5c451' font-size='48' font-family='sans-serif'>${initialLetter}</text></svg>`;
+    document.getElementById('profilePageAvatar').src = c.avatarPhoto || fallbackAvatar;
+
+    document.getElementById('ppEditName').value = c.fullName || '';
+    document.getElementById('ppEditPhone').value = c.phone || '';
+    document.getElementById('ppEditEmail').value = c.email || '';
+    document.getElementById('ppEditAddress').value = c.address || '';
+    document.getElementById('ppEditPostal').value = c.postalCode || '';
+
+    const phoneDigits = String(c.phone || '').replace(/\D/g, '').slice(-9);
+    const emailLower = String(c.email || '').trim().toLowerCase();
+    const myOrders = state.orders.filter((o) => {
+      const oPhone = String(o.customerPhone || '').replace(/\D/g, '').slice(-9);
+      const oEmail = String(o.customerEmail || '').trim().toLowerCase();
+      return (emailLower && oEmail && oEmail === emailLower) || (phoneDigits && oPhone && oPhone === phoneDigits);
+    });
+
+    const counts = { all: myOrders.length, 'to-pay': 0, 'to-ship': 0, 'to-receive': 0, completed: 0, cancelled: 0 };
+    myOrders.forEach((o) => {
+      const b = mapOrderToDarazBucket(o.status);
+      counts[b] = (counts[b] || 0) + 1;
+    });
+
+    const setCount = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setCount('darazCountAll', counts.all);
+    setCount('darazCountPay', counts['to-pay']);
+    setCount('darazCountShip', counts['to-ship']);
+    setCount('darazCountReceive', counts['to-receive']);
+    setCount('darazCountDone', counts.completed);
+    setCount('darazCountCancel', counts.cancelled);
+
+    const filtered = state.darazOrderTab === 'all'
+      ? myOrders
+      : myOrders.filter((o) => mapOrderToDarazBucket(o.status) === state.darazOrderTab);
+
+    const listEl = document.getElementById('profilePageOrdersList');
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="quick-add-box"><p class="section-subtitle" style="margin:0;">No orders in this tab yet.</p></div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((o) => {
+      const status = o.status || 'Placed';
+      const bucket = mapOrderToDarazBucket(status);
+      const bucketLabel = {
+        'to-pay': 'To Pay / Placed',
+        'to-ship': 'To Ship (Packing)',
+        'to-receive': 'To Receive (Shipped)',
+        completed: 'Completed / Delivered',
+        cancelled: 'Cancelled'
+      }[bucket] || status;
+      const items = [o.buyItemsSummary, o.rentItemsSummary].filter((x) => x && x !== '-').join(' / ');
+      const canCancel = bucket === 'to-pay' || bucket === 'to-ship';
+      const canConfirm = bucket === 'to-receive' || bucket === 'to-ship';
+      const frameThumb = o.framePhotoDataUrl
+        ? `<div style="margin-top:0.4rem;"><small>Frame Photo Attached:</small><br/><img src="${escapeHtml(o.framePhotoDataUrl)}" alt="Frame photo" style="max-height:110px;border-radius:8px;margin-top:0.2rem;" /></div>`
+        : '';
+      const trackLine = o.trackingNumber
+        ? `<div style="font-size:0.88rem;margin-top:0.35rem;">📦 <strong>${escapeHtml(o.courier || 'Courier')}</strong> — Tracking #: <code>${escapeHtml(o.trackingNumber)}</code> ${o.trackingUrl ? `<a href="${escapeHtml(o.trackingUrl)}" target="_blank" rel="noopener">Track Package ↗</a>` : ''}</div>`
+        : `<div style="font-size:0.84rem;color:var(--text-muted);margin-top:0.35rem;">Tracking #: Pending studio update</div>`;
+
+      return `
+        <div class="quick-add-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <strong>Order <code>${escapeHtml(o.orderId)}</code></strong>
+              <small style="color:var(--text-muted);margin-left:0.4rem;">${escapeHtml(o.timestamp || '')}</small>
+            </div>
+            <span class="status-badge status-badge--${escapeHtml(bucket)}">${escapeHtml(bucketLabel)} (${escapeHtml(status)})</span>
+          </div>
+          <div style="margin-top:0.4rem;font-size:0.92rem;">${escapeHtml(items || '-')}</div>
+          <div style="margin-top:0.25rem;"><strong>Total: ${formatLkr(o.totalLkr)}</strong> • ${escapeHtml(o.fulfillment || '')}</div>
+          ${trackLine}
+          ${frameThumb}
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.65rem;">
+            <button type="button" class="btn btn-outline btn-sm" data-open-chat-order="${escapeHtml(o.orderId)}" data-chat-role="customer">💬 Chat with Studio</button>
+            ${canConfirm ? `<button type="button" class="btn btn-primary btn-sm" data-confirm-order="${escapeHtml(o.orderId)}">✅ Confirm Received</button>` : ''}
+            ${canCancel ? `<button type="button" class="remove-item-btn" data-cancel-order="${escapeHtml(o.orderId)}">Cancel Order</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
   function renderCustomerOrders() {
     const wrap = document.getElementById('customerOrdersList');
     if (!wrap) return;
@@ -2441,6 +2557,83 @@
     document.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // Block common DevTools & View Source shortcuts
+
+    setupDropzone('frameOrderPhotoDropzone', 'frameOrderPhotoFile', async (file) => {
+      try {
+        const dataUrl = await compressImageFile(file, 1000, 0.82);
+        state.pendingFrameOrderPhoto = dataUrl;
+        const preview = document.getElementById('frameOrderPhotoPreview');
+        const wrap = document.getElementById('frameOrderPhotoPreviewWrap');
+        const statusEl = document.getElementById('frameOrderPhotoStatus');
+        const badge = document.getElementById('frameUploadBadge');
+        if (preview) preview.src = dataUrl;
+        if (wrap) wrap.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = `Selected: ${file.name} ✅`;
+        if (badge) badge.textContent = 'Photo Ready ✅';
+        showToast('Photo attached for your Frame order!');
+      } catch {
+        showToast('Could not read photo file.');
+      }
+    });
+
+    document.getElementById('clearFrameOrderPhotoBtn')?.addEventListener('click', () => {
+      state.pendingFrameOrderPhoto = '';
+      document.getElementById('frameOrderPhotoPreviewWrap')?.classList.add('hidden');
+      const badge = document.getElementById('frameUploadBadge');
+      if (badge) badge.textContent = 'No photo selected';
+    });
+
+    document.getElementById('profilePageOpenAuthBtn')?.addEventListener('click', () => {
+      document.getElementById('openAuthBtn')?.click();
+    });
+
+    document.getElementById('profilePageRefreshBtn')?.addEventListener('click', () => {
+      renderCustomerOrders();
+      renderProfilePage();
+      showToast('Orders refreshed');
+    });
+
+    document.getElementById('profilePageLogoutBtn')?.addEventListener('click', () => {
+      document.getElementById('customerSignOutBtn')?.click();
+      renderProfilePage();
+    });
+
+    document.getElementById('darazOrderTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-daraz-tab]');
+      if (!btn) return;
+      document.querySelectorAll('#darazOrderTabs .pill-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.darazOrderTab = btn.dataset.darazTab;
+      renderProfilePage();
+    });
+
+    document.getElementById('profilePageOrdersList')?.addEventListener('click', (e) => {
+      const cancelBtn = e.target.closest('[data-cancel-order]');
+      if (cancelBtn) return cancelCustomerOrder(cancelBtn.dataset.cancelOrder);
+      const confirmBtn = e.target.closest('[data-confirm-order]');
+      if (confirmBtn) return confirmOrderDelivered(confirmBtn.dataset.confirmOrder);
+      const chatBtn = e.target.closest('[data-open-chat-order]');
+      if (chatBtn) return openOrderChatModal(chatBtn.dataset.openChatOrder, chatBtn.dataset.chatRole || 'customer');
+    });
+
+    document.getElementById('profilePageEditForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.currentCustomer) return;
+      state.currentCustomer.fullName = document.getElementById('ppEditName').value.trim();
+      state.currentCustomer.phone = document.getElementById('ppEditPhone').value.trim();
+      state.currentCustomer.email = document.getElementById('ppEditEmail').value.trim();
+      state.currentCustomer.address = document.getElementById('ppEditAddress').value.trim();
+      state.currentCustomer.postalCode = document.getElementById('ppEditPostal').value.trim();
+      const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
+      if (idx !== -1) state.customers[idx] = state.currentCustomer;
+      localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
+      localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
+      syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
+      syncCustomerToUI();
+      renderProfilePage();
+      showToast('Profile details saved!');
+    });
+
     document.addEventListener('keydown', (e) => {
       const key = (e.key || '').toUpperCase();
       if (
