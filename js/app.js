@@ -991,6 +991,48 @@
       document.getElementById('loginFlowPane')?.classList.remove('hidden');
     });
 
+    // Show full signup form when clicking "Send code via SMS" (allows creating email/password account directly)
+    document.getElementById('sendSmsCodeBtn')?.addEventListener('click', () => {
+      const phoneInput = document.getElementById('signupLkPhoneInput');
+      const phone = phoneInput ? phoneInput.value.trim() : '';
+      const targetPhone = document.getElementById('otpTargetPhone');
+      if (targetPhone && phone) targetPhone.textContent = '+94 ' + phone;
+      document.getElementById('smsStep1Box')?.classList.add('hidden');
+      document.getElementById('customerSignupForm')?.classList.remove('hidden');
+    });
+    document.getElementById('changePhoneBtn')?.addEventListener('click', () => {
+      document.getElementById('customerSignupForm')?.classList.add('hidden');
+      document.getElementById('smsStep1Box')?.classList.remove('hidden');
+    });
+
+    // Google Sign-In
+    document.querySelectorAll('[data-social-signup="Google"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!fb) return alert('Firebase Auth not initialized.');
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          const result = await fb.auth.signInWithPopup(provider);
+          const user = result.user;
+          if (user) {
+            const userRef = fb.db.collection('users').doc(user.uid);
+            const doc = await userRef.get();
+            if (!doc.exists) {
+              await userRef.set({
+                fullName: user.displayName || '',
+                email: user.email || '',
+                phone: user.phoneNumber || '',
+                role: 'customer',
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+              });
+            }
+          }
+          closeModal('authModal');
+        } catch (err) {
+          alert('Google Login Error: ' + (err.message || err));
+        }
+      });
+    });
+
     // Login & Signup
     document.getElementById('customerLoginForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
