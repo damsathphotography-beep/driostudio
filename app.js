@@ -131,6 +131,7 @@
     pendingSmsOtp: '',
     pendingSmsPhone: '',
     pendingCheckoutIdPhoto: '',
+    pendingSocialAvatar: '',
     pendingPhotoUpload: '',
     pendingGearUpload: '',
     pendingFrameUpload: '',
@@ -920,8 +921,11 @@
 
       document.getElementById('authProfileName').textContent = c.fullName;
       document.getElementById('authProfileIdentifier').textContent = `${c.email || c.contactIdentifier} • ${c.phone}`;
-      document.getElementById('authProfileAvatarImg').src =
-        c.avatarPhoto || 'assets/images/owner-sandaru.jpg';
+      const initialLetter = encodeURIComponent((c.fullName || 'U').trim().charAt(0).toUpperCase() || 'U');
+      const fallbackAvatar = ownerMatch
+        ? (window.DRIO_CONFIG?.ownerPhoto || 'assets/images/owner-sandaru.jpg')
+        : `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><rect width='120' height='120' fill='%23232836'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23f5c451' font-size='48' font-family='sans-serif'>${initialLetter}</text></svg>`;
+      document.getElementById('authProfileAvatarImg').src = c.avatarPhoto || fallbackAvatar;
 
       document.getElementById('editProfileName').value = c.fullName || '';
       document.getElementById('editProfilePhone').value = c.phone || '';
@@ -993,7 +997,7 @@
       address,
       postalCode,
       password,
-      avatarPhoto: ownerMatch ? window.DRIO_CONFIG.ownerPhoto : '',
+      avatarPhoto: ownerMatch ? window.DRIO_CONFIG.ownerPhoto : (state.pendingSocialAvatar || (existingIdx !== -1 ? state.customers[existingIdx].avatarPhoto || '' : '')),
       nicNumber: existingIdx !== -1 ? state.customers[existingIdx].nicNumber || '' : '',
       idPhoto: existingIdx !== -1 ? state.customers[existingIdx].idPhoto || '' : '',
       accountStatus: ownerMatch ? 'Approved' : 'Pending',
@@ -1025,6 +1029,26 @@
       postalCode: customer.postalCode,
       accountStatus: customer.accountStatus
     });
+
+    if (window.emailjs && window.DRIO_CONFIG?.emailjs?.serviceId && window.DRIO_CONFIG?.emailjs?.templateId) {
+      try {
+        window.emailjs.send(
+          window.DRIO_CONFIG.emailjs.serviceId,
+          window.DRIO_CONFIG.emailjs.templateId,
+          {
+            to_email: window.DRIO_CONFIG.ownerEmail || 'damsathphotography@gmail.com',
+            customer_name: customer.fullName,
+            customer_email: customer.email || '-',
+            customer_phone: customer.phone || '-',
+            signup_method: customer.signupMethod,
+            customer_address: customer.address || '-',
+            account_status: customer.accountStatus
+          }
+        );
+      } catch (err) {
+        console.warn('EmailJS notify skipped:', err);
+      }
+    }
 
     syncCustomerToUI();
     renderAdminCustomers();
@@ -1088,6 +1112,7 @@
     });
 
     if (created) {
+      state.pendingSocialAvatar = '';
       e.target.reset();
       document.getElementById('smartAccountChooser').classList.add('hidden');
       showToast(`Welcome ${fullName}! Signed up via ${state.signupProvider}.`);
@@ -2175,6 +2200,7 @@
             if (user) {
               document.getElementById('socialEmailOrFbInput').value = user.email || user.displayName || '';
               document.getElementById('socialFullNameInput').value = user.displayName || '';
+              state.pendingSocialAvatar = user.photoURL || '';
               showToast(`${providerName} account verified (${user.email || user.displayName}). Complete details below.`);
             }
           } catch (err) {
@@ -2866,6 +2892,26 @@
     renderBag();
     bindEvents();
     initChristmasSnow();
+
+    if (firestoreDb) {
+      firestoreDb.collection('customers').orderBy('updatedAt', 'desc').limit(200).onSnapshot(
+        (snap) => {
+          const remoteCusts = snap.docs.map((d) => d.data()).filter(Boolean);
+          if (remoteCusts.length) {
+            const byId = new Map();
+            remoteCusts.forEach((rc) => byId.set(String(rc.customerId), rc));
+            state.customers.forEach((lc) => {
+              if (!byId.has(String(lc.customerId))) byId.set(String(lc.customerId), lc);
+            });
+            state.customers = Array.from(byId.values());
+            localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+            syncCustomerToUI();
+            renderAdminCustomers();
+          }
+        },
+        (err) => console.warn('Firestore customers listener notice:', err)
+      );
+    }
 
     navigateToPage(resolveInitialPage(), false);
   }
