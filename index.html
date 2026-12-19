@@ -108,6 +108,7 @@
         <a href="#rent" data-nav-page="rent" data-i18n="navRent">Rent Gear</a>
         <a href="#prints" data-nav-page="prints" data-i18n="navPrints">Frames &amp; Cards</a>
         <a href="#packages" data-nav-page="packages" data-i18n="navPackages">Packages</a>
+        <a href="#profile" data-nav-page="profile" data-i18n="navProfile">Profile</a>
       </nav>
 
       <div class="header-actions">
@@ -160,6 +161,7 @@
       <a href="#rent" data-nav-page="rent" data-i18n="navRent">Rent Gear</a>
       <a href="#prints" data-nav-page="prints" data-i18n="navPrints">Frames &amp; Cards</a>
       <a href="#packages" data-nav-page="packages" data-i18n="navPackages">Packages</a>
+      <a href="#profile" data-nav-page="profile" data-i18n="navProfile">Profile</a>
       <button type="button" class="mobile-nav-auth-btn" id="mobileAuthBtn">👤 Sign Up / Log In / Profile</button>
     </div>
 
@@ -694,6 +696,29 @@
             </div>
           </div>
 
+                    <!-- Customer Photo Upload for Frame Orders -->
+          <div class="thankyou-panel" style="margin-bottom:1.5rem;">
+            <div class="thankyou-header">
+              <div>
+                <span class="eyebrow">FRAME PHOTO UPLOAD</span>
+                <h3>Upload Your Photo for Framing</h3>
+                <p>Select the photo you want to print &amp; frame. When you place an order, it attaches to your order and notifies DRIO Studio on WhatsApp.</p>
+              </div>
+              <div class="creation-badge" id="frameUploadBadge">No photo selected</div>
+            </div>
+            <div class="dropzone" id="frameOrderPhotoDropzone" tabindex="0">
+              <input type="file" id="frameOrderPhotoFile" accept="image/*" class="dropzone-input" />
+              <div class="dropzone-content">
+                <span>🖼️ Drag &amp; Drop your Photo for Frame here, or click to browse</span>
+                <small id="frameOrderPhotoStatus">Supports JPG, PNG, WEBP</small>
+              </div>
+            </div>
+            <div id="frameOrderPhotoPreviewWrap" class="id-preview-wrap hidden" style="margin-top:0.75rem;">
+              <img id="frameOrderPhotoPreview" src="" alt="Frame Photo Preview" style="max-height:180px;border-radius:10px;" />
+              <button type="button" class="remove-item-btn" id="clearFrameOrderPhotoBtn">Remove Photo</button>
+            </div>
+          </div>
+
           <!-- Studio Photo Framing Section -->
           <div id="photoFramesBlock" class="frames-block">
             <div class="frames-header">
@@ -802,6 +827,83 @@
                   <p>Fast responses on 077 581 8552 for gear, frames &amp; shoots</p>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 6B: DEDICATED CUSTOMER PROFILE & DARAZ-STYLE ORDERS PAGE ==================== -->
+    <section class="page-view" data-page="profile">
+      <div class="section control-panel-section">
+        <div class="container">
+          <div class="page-top-crumb">
+            <a href="#home" data-nav-page="home" class="back-home-link">← Back to Home Summary</a>
+          </div>
+
+          <div id="profilePageGuestGate" class="owner-login-card">
+            <span class="eyebrow">CUSTOMER ACCOUNT</span>
+            <h2>Sign In or Create Your DRIO Studio Account</h2>
+            <p>Track your orders (To Pay, To Ship, To Receive, Completed, Cancelled), view courier tracking numbers, chat with the studio, and save your delivery address.</p>
+            <button type="button" class="btn btn-primary" id="profilePageOpenAuthBtn">Sign Up / Log In</button>
+          </div>
+
+          <div id="profilePageContent" class="hidden">
+            <div class="owner-manage-banner">
+              <div class="owner-manage-info">
+                <img id="profilePageAvatar" src="assets/images/owner-sandaru.jpg" alt="Profile Avatar" class="owner-manage-avatar" />
+                <div>
+                  <strong id="profilePageName">Customer Name</strong>
+                  <span id="profilePageMeta">Email • Phone</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="profilePageRefreshBtn">Refresh Orders</button>
+                <button type="button" class="btn btn-outline btn-sm" id="profilePageLogoutBtn">Log Out</button>
+              </div>
+            </div>
+
+            <!-- Daraz-Style Order Status Tabs -->
+            <div class="admin-tabs" id="darazOrderTabs" style="margin-bottom:1rem;">
+              <button type="button" class="pill-btn active" data-daraz-tab="all">All (<span id="darazCountAll">0</span>)</button>
+              <button type="button" class="pill-btn" data-daraz-tab="to-pay">To Pay (<span id="darazCountPay">0</span>)</button>
+              <button type="button" class="pill-btn" data-daraz-tab="to-ship">To Ship / Packing (<span id="darazCountShip">0</span>)</button>
+              <button type="button" class="pill-btn" data-daraz-tab="to-receive">To Receive (<span id="darazCountReceive">0</span>)</button>
+              <button type="button" class="pill-btn" data-daraz-tab="completed">Completed (<span id="darazCountDone">0</span>)</button>
+              <button type="button" class="pill-btn" data-daraz-tab="cancelled">Cancelled (<span id="darazCountCancel">0</span>)</button>
+            </div>
+
+            <div id="profilePageOrdersList" style="display:flex;flex-direction:column;gap:0.85rem;margin-bottom:2rem;"></div>
+
+            <div class="quick-add-box" style="max-width:680px;">
+              <h4>Edit Profile &amp; Delivery Address</h4>
+              <form id="profilePageEditForm" class="checkout-form">
+                <div class="form-row">
+                  <label>
+                    <span>Full Name *</span>
+                    <input type="text" id="ppEditName" required />
+                  </label>
+                  <label>
+                    <span>Phone / WhatsApp *</span>
+                    <input type="tel" id="ppEditPhone" required />
+                  </label>
+                </div>
+                <label>
+                  <span>Email Address</span>
+                  <input type="email" id="ppEditEmail" />
+                </label>
+                <div class="form-row">
+                  <label>
+                    <span>Delivery Address *</span>
+                    <input type="text" id="ppEditAddress" required />
+                  </label>
+                  <label>
+                    <span>Postal Code *</span>
+                    <input type="text" id="ppEditPostal" required />
+                  </label>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Profile Details</button>
+              </form>
             </div>
           </div>
         </div>
@@ -1617,8 +1719,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="js/data.js?v=7"></script>
-  <script src="js/app.js?v=12"></script>
-  
+  <script src="app.js?v=12"></script>
 
   <script id="drio-inline-guard">
     document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
