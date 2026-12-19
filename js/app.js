@@ -1163,14 +1163,23 @@
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       };
 
-      const ref = await fb.db.collection('orders').add(orderDoc);
-      const summaryLines = state.bag.map((i) => `- ${i.name} (${formatLkr(i.priceLkr)})`).join('%0A');
-      const waMsg = `Hi DRIO Studio! Order #${ref.id.slice(0, 8)}%0AName: ${encodeURIComponent(orderDoc.customerName)}%0APhone: ${encodeURIComponent(orderDoc.customerPhone)}%0A${encodeURIComponent(summaryLines.replace(/%0A/g, '\n'))}%0ATotal: ${encodeURIComponent(formatLkr(totalLkr))}`;
-      state.bag = [];
-      saveBag();
-      renderBagDrawer();
-      closeBagDrawer();
-      window.open(`https://wa.me/${cfg.whatsappNumber || '94775818552'}?text=${waMsg}`, '_blank', 'noopener');
+      try {
+        const submitBtn = document.getElementById('submitOrderBtn');
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Placing Order...'; }
+        const ref = await fb.db.collection('orders').add(orderDoc);
+        state.bag = [];
+        state.framePhotoDataUrl = null;
+        saveBag();
+        renderBagDrawer();
+        closeBagDrawer();
+        alert(`Order placed successfully! Order ID: #${ref.id.slice(0, 8)}`);
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Place Order'; }
+        navigateTo('profile');
+      } catch (err) {
+        const submitBtn = document.getElementById('submitOrderBtn');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Place Order'; }
+        alert('Order failed: ' + (err.message || err));
+      }
     });
 
     // Chat submit
