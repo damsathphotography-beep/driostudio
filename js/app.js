@@ -63,18 +63,36 @@
 
   async function sendGreenApiWhatsApp(chatId, message) {
     const g = window.DRIO_CONFIG?.greenApi;
-    const instanceId = g?.idInstance || '710722856019';
-    const tokenInstance = (g?.apiTokenInstance || '9c298913e5c74987acb1a2a0ceb35b3517bc7d38f7994b8692').trim();
-    if (!instanceId || !tokenInstance || !chatId) return false;
-    const endpoint = `${g?.apiBaseUrl || 'https://api.green-api.com'}/waInstance${instanceId}/sendMessage/${tokenInstance}`;
+    const instanceId = String(g?.idInstance || '710722856019').trim();
+    const tokenInstance = String(g?.apiTokenInstance || '9c298913e5c74987acb1a2a0ceb35b3517bc7d38f7994b8692').trim();
+    if (!instanceId || !tokenInstance || !chatId) {
+      showToast('WhatsApp config missing (instance/token).');
+      return false;
+    }
+    const baseUrl = String(g?.apiBaseUrl || 'https://api.green-api.com').replace(/\/+$/, '');
+    const endpoint = `${baseUrl}/waInstance${instanceId}/sendMessage/${tokenInstance}`;
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chatId, message })
       });
-      return res.ok;
-    } catch {
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok || (data && data.error)) {
+        const errMsg = data?.message || data?.error || `HTTP ${res.status}`;
+        console.warn('Green-API sendMessage error:', res.status, data);
+        showToast(`WhatsApp send failed: ${errMsg}`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.warn('Green-API network/CORS error:', err);
+      showToast('WhatsApp request blocked/failed. Check Green-API instance & status.');
       return false;
     }
   }
@@ -113,6 +131,7 @@
     pendingSmsOtp: '',
     pendingSmsPhone: '',
     pendingCheckoutIdPhoto: '',
+    pendingSocialAvatar: '',
     pendingPhotoUpload: '',
     pendingGearUpload: '',
     pendingFrameUpload: '',
@@ -138,6 +157,20 @@
     }),
     adminUnlocked: false
   };
+
+  function stripHeavyMediaForStorage(list) {
+    return (list || []).slice(0, 200).map((c) => {
+      if (!c) return c;
+      const copy = { ...c };
+      if (typeof copy.avatarPhoto === 'string' && copy.avatarPhoto.startsWith('data:')) {
+        copy.avatarPhoto = '';
+      }
+      if (typeof copy.idPhoto === 'string' && copy.idPhoto.startsWith('data:')) {
+        copy.idPhoto = '';
+      }
+      return copy;
+    });
+  }
 
   function safeJsonParse(raw, fallback) {
     try {
@@ -224,7 +257,7 @@
     container.appendChild(toast);
     setTimeout(() => {
       toast.remove();
-    }, 3500);
+    }, 1800);
   }
 
   function generateOrderId(prefix = 'DRIO') {
@@ -840,18 +873,23 @@
     state.pendingSmsOtp = otp;
     state.pendingSmsPhone = formattedPhone;
 
+    const chatId = toGreenApiChatId(formattedPhone);
     sendGreenApiWhatsApp(
-      toGreenApiChatId(formattedPhone),
+      chatId,
       `DRIO Studio verification code: ${otp}`
-    );
+    ).then((sent) => {
+      if (sent) {
+        showToast(`WhatsApp OTP sent to ${formattedPhone}`);
+      }
+    });
 
     document.getElementById('smsStep1Box').classList.add('hidden');
     document.getElementById('customerSignupForm').classList.remove('hidden');
     document.getElementById('otpTargetPhone').textContent = formattedPhone;
-    document.getElementById('otpDemoHint').textContent = `Verification Code: ${otp}`;
+    document.getElementById('otpDemoHint').textContent = '';
     document.getElementById('signupOtpInput').value = '';
     document.getElementById('signupOtpInput').focus();
-    showToast(`Verification code ${otp} generated for ${formattedPhone}`);
+    showToast(`Sending WhatsApp code to ${formattedPhone}...`);
   }
 
   function syncCustomerToUI() {
@@ -897,16 +935,18 @@
 
       document.getElementById('authProfileName').textContent = c.fullName;
       document.getElementById('authProfileIdentifier').textContent = `${c.email || c.contactIdentifier} • ${c.phone}`;
-      document.getElementById('authProfileAvatarImg').src =
-        c.avatarPhoto || 'assets/images/owner-sandaru.jpg';
+      const ownerMatch = isOwnerEmail(c.email) || isOwnerEmail(c.contactIdentifier);
+      const initialLetter = encodeURIComponent((c.fullName || 'U').trim().charAt(0).toUpperCase() || 'U');
+      const fallbackAvatar = ownerMatch
+        ? (window.DRIO_CONFIG?.ownerPhoto || 'assets/images/owner-sandaru.jpg')
+        : `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><rect width='120' height='120' fill='%23232836'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23f5c451' font-size='48' font-family='sans-serif'>${initialLetter}</text></svg>`;
+      document.getElementById('authProfileAvatarImg').src = c.avatarPhoto || fallbackAvatar;
 
       document.getElementById('editProfileName').value = c.fullName || '';
       document.getElementById('editProfilePhone').value = c.phone || '';
       document.getElementById('editProfileEmail').value = c.email || '';
       document.getElementById('editProfileAddress').value = c.address || '';
       document.getElementById('editProfilePostal').value = c.postalCode || '';
-
-      const ownerMatch = isOwnerEmail(c.email) || isOwnerEmail(c.contactIdentifier);
       ownerCtrlBtn.classList.toggle('hidden', !ownerMatch);
 
       const custNameEl = document.getElementById('custName');
@@ -970,7 +1010,7 @@
       address,
       postalCode,
       password,
-      avatarPhoto: ownerMatch ? window.DRIO_CONFIG.ownerPhoto : '',
+      avatarPhoto: ownerMatch ? window.DRIO_CONFIG.ownerPhoto : (state.pendingSocialAvatar || (existingIdx !== -1 ? state.customers[existingIdx].avatarPhoto || '' : '')),
       nicNumber: existingIdx !== -1 ? state.customers[existingIdx].nicNumber || '' : '',
       idPhoto: existingIdx !== -1 ? state.customers[existingIdx].idPhoto || '' : '',
       accountStatus: ownerMatch ? 'Approved' : 'Pending',
@@ -984,7 +1024,7 @@
     }
 
     state.currentCustomer = customer;
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
     localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(customer));
     syncRecordToFirestore('customers', customer.customerId, customer);
 
@@ -1002,6 +1042,26 @@
       postalCode: customer.postalCode,
       accountStatus: customer.accountStatus
     });
+
+    if (window.emailjs && window.DRIO_CONFIG?.emailjs?.serviceId && window.DRIO_CONFIG?.emailjs?.templateId) {
+      try {
+        window.emailjs.send(
+          window.DRIO_CONFIG.emailjs.serviceId,
+          window.DRIO_CONFIG.emailjs.templateId,
+          {
+            to_email: window.DRIO_CONFIG.ownerEmail || 'damsathphotography@gmail.com',
+            customer_name: customer.fullName,
+            customer_email: customer.email || '-',
+            customer_phone: customer.phone || '-',
+            signup_method: customer.signupMethod,
+            customer_address: customer.address || '-',
+            account_status: customer.accountStatus
+          }
+        );
+      } catch (err) {
+        console.warn('EmailJS notify skipped:', err);
+      }
+    }
 
     syncCustomerToUI();
     renderAdminCustomers();
@@ -1065,6 +1125,7 @@
     });
 
     if (created) {
+      state.pendingSocialAvatar = '';
       e.target.reset();
       document.getElementById('smartAccountChooser').classList.add('hidden');
       showToast(`Welcome ${fullName}! Signed up via ${state.signupProvider}.`);
@@ -1115,7 +1176,7 @@
           createdAt: new Date().toLocaleString('en-LK')
         };
         state.customers.unshift(ownerRec);
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
       }
       state.adminUnlocked = true;
       loginWithCustomerRecord(ownerRec);
@@ -1455,7 +1516,7 @@
           state.customers[idx].nicNumber = customerNic;
           state.customers[idx].idPhoto = idPhotoData;
           state.currentCustomer = state.customers[idx];
-          localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+          localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
           localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
           syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
           renderAdminCustomers();
@@ -1475,7 +1536,7 @@
           createdAt: new Date().toLocaleString('en-LK')
         };
         state.customers.unshift(guestCust);
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
         syncRecordToFirestore('customers', guestCust.customerId, guestCust);
         renderAdminCustomers();
       }
@@ -1812,7 +1873,7 @@
     const idx = state.customers.findIndex((c) => c.customerId === customerId);
     if (idx === -1) return;
     state.customers[idx].accountStatus = status;
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
     syncRecordToFirestore('customers', customerId, state.customers[idx]);
     syncCustomerToUI();
     renderAdminCustomers();
@@ -2074,6 +2135,21 @@
 
   /* ==================== EVENT BINDINGS ==================== */
   function bindEvents() {
+    // Disable right-click context menu
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Block common DevTools & View Source shortcuts
+    document.addEventListener('keydown', (e) => {
+      const key = (e.key || '').toUpperCase();
+      if (
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && (key === 'I' || key === 'J' || key === 'C')) ||
+        (e.ctrlKey && key === 'U')
+      ) {
+        e.preventDefault();
+        return false;
+      }
+    });
     document.addEventListener('click', (e) => {
       const navEl = e.target.closest('[data-nav-page]');
       if (!navEl) return;
@@ -2152,6 +2228,7 @@
             if (user) {
               document.getElementById('socialEmailOrFbInput').value = user.email || user.displayName || '';
               document.getElementById('socialFullNameInput').value = user.displayName || '';
+              state.pendingSocialAvatar = user.photoURL || '';
               showToast(`${providerName} account verified (${user.email || user.displayName}). Complete details below.`);
             }
           } catch (err) {
@@ -2192,7 +2269,7 @@
         state.currentCustomer.avatarPhoto = dataUrl;
         const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
         if (idx !== -1) state.customers[idx].avatarPhoto = dataUrl;
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
         localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
         syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
         syncCustomerToUI();
@@ -2214,12 +2291,12 @@
 
       const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
       if (idx !== -1) state.customers[idx] = state.currentCustomer;
-      localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+      localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
       localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
       syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
       syncCustomerToUI();
       renderAdminCustomers();
-      showToast('Profile details saved!');
+      // showToast('Profile details saved!');
     });
 
     document.getElementById('goToOwnerControlBtn').addEventListener('click', () => {
@@ -2752,7 +2829,7 @@
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
-    const flakeCount = width < 720 ? 24 : 44;
+    const flakeCount = width < 720 ? 14 : 26;
     const flakes = Array.from({ length: flakeCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -2783,7 +2860,13 @@
       ctx.restore();
     }
 
-    function tick() {
+    let lastFrame = 0;
+    function tick(now) {
+      if (now - lastFrame < 42) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      lastFrame = now;
       ctx.clearRect(0, 0, width, height);
       const isDark = state.theme === 'dark';
 
@@ -2843,6 +2926,36 @@
     renderBag();
     bindEvents();
     initChristmasSnow();
+
+    if (firestoreDb && firebaseAuth) {
+      const loadAndWatchCustomers = () => {
+        firestoreDb.collection('customers').limit(200).onSnapshot(
+          (snap) => {
+            const remoteCusts = snap.docs.map((d) => d.data()).filter(Boolean);
+            const byId = new Map();
+            remoteCusts.forEach((rc) => {
+              const key = String(rc.customerId || rc.email || rc.phone || Math.random());
+              byId.set(key, rc);
+            });
+            state.customers.forEach((lc) => {
+              const key = String(lc.customerId || lc.email || lc.phone || Math.random());
+              if (!byId.has(key)) byId.set(key, lc);
+            });
+            state.customers = Array.from(byId.values());
+            localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
+            syncCustomerToUI();
+            renderAdminCustomers();
+          },
+          (err) => console.warn('Firestore customers listener notice:', err)
+        );
+      };
+
+      firebaseAuth.onAuthStateChanged((user) => {
+        if (user && isOwnerEmail(user.email)) {
+          loadAndWatchCustomers();
+        }
+      });
+    }
 
     navigateToPage(resolveInitialPage(), false);
   }
