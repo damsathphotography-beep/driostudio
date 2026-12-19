@@ -10,12 +10,13 @@
     whatsappNumber: '94775818552',
     googleSheetWebhookUrl: '',
     firebaseConfig: {
-      apiKey: '',
-      authDomain: '',
-      projectId: '',
-      storageBucket: '',
-      messagingSenderId: '',
-      appId: ''
+      apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
+      authDomain: 'drio-studio.firebaseapp.com',
+      projectId: 'drio-studio',
+      storageBucket: 'drio-studio.firebasestorage.app',
+      messagingSenderId: '633258501025',
+      appId: '1:633258501025:web:a8a4adbda3167476fc61e0',
+      measurementId: 'G-T41VCKEDWS'
     }
   };
 
