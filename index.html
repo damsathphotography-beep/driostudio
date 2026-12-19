@@ -914,7 +914,8 @@
                       <th>Customer &amp; NIC</th>
                       <th>Items / Details</th>
                       <th>Total (LKR)</th>
-                      <th>Sync</th>
+                      <th>Status &amp; Tracking</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody id="adminOrdersTbody"></tbody>
@@ -1139,7 +1140,7 @@
   <!-- Floating Quick Order Bar -->
   <button type="button" class="floating-bag-pill hidden" id="floatingBagPill">
     <span>🛒 <strong id="floatingBagSummary">0 items</strong></span>
-    <span class="floating-bag-cta">Send to WhatsApp →</span>
+    <span class="floating-bag-cta">Place Order →</span>
   </button>
 
   <!-- Slide-Over Order Drawer -->
@@ -1273,7 +1274,7 @@
           </div>
 
           <button type="submit" class="btn btn-primary btn-full" id="submitOrderBtn" data-i18n="checkoutBtn">
-            Send Order to WhatsApp (077 581 8552)
+            Place Order
           </button>
         </form>
       </div>
@@ -1412,6 +1413,14 @@
           </div>
           <button type="submit" class="btn btn-primary btn-full">Save Profile Changes</button>
         </form>
+
+        <div id="customerOrdersSection" class="customer-orders-box" style="margin-top:1rem;border-top:1px solid var(--border-color,#333);padding-top:0.85rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+            <h4 style="margin:0;">My Orders &amp; Live Tracking</h4>
+            <button type="button" class="btn btn-outline btn-sm" id="refreshMyOrdersBtn">Refresh</button>
+          </div>
+          <div id="customerOrdersList" class="customer-orders-list" style="display:flex;flex-direction:column;gap:0.65rem;max-height:360px;overflow:auto;"></div>
+        </div>
 
         <button type="button" class="btn btn-outline btn-full" id="customerSignOutBtn">Log Out / Switch Account</button>
       </div>
@@ -1586,6 +1595,21 @@
     </div>
   </div>
 
+  <!-- Order Live Chat Modal (Customer <-> Owner + Email Alert) -->
+  <div class="modal-backdrop hidden" id="orderChatModal" role="dialog" aria-modal="true">
+    <div class="modal-card shoot-modal-card">
+      <button type="button" class="icon-close-btn modal-close" id="closeOrderChatBtn" aria-label="Close Chat">✕</button>
+      <span class="eyebrow">ORDER SUPPORT CHAT</span>
+      <h3 id="orderChatTitle">Order Chat</h3>
+      <p class="modal-sub" id="orderChatSubtitle">Messages sync in real time and email alerts are sent to the studio owner.</p>
+      <div id="orderChatMessages" style="display:flex;flex-direction:column;gap:0.5rem;max-height:290px;overflow:auto;padding:0.6rem;border:1px solid var(--border-color,#333);border-radius:10px;background:rgba(0,0,0,0.04);margin-bottom:0.75rem;"></div>
+      <form id="orderChatForm" style="display:flex;gap:0.5rem;">
+        <input type="text" id="orderChatInput" required placeholder="Type your message..." style="flex:1;" />
+        <button type="submit" class="btn btn-primary btn-sm">Send</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -1593,8 +1617,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="js/data.js?v=7"></script>
-  <script src="js/app.js?v=13"></script>
- 
+  <script src="app.js?v=12"></script>
 
   <script id="drio-inline-guard">
     document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
