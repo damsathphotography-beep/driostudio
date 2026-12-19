@@ -575,7 +575,7 @@
     }
 
     fb.db
-      .collection('users')
+      .collection('customers')
       .doc(state.currentUser.uid)
       .get()
       .then((doc) => {
@@ -587,7 +587,7 @@
     const ordersRef = fb.db.collection('orders');
     const ordersQuery = state.isOwner
       ? ordersRef.orderBy('createdAt', 'desc').limit(100)
-      : ordersRef.where('userId', '==', state.currentUser.uid).limit(50);
+      : ordersRef.where('customerUid', '==', state.currentUser.uid).limit(50);
 
     state.ordersUnsubscribe = ordersQuery.onSnapshot(
       (snap) => {
@@ -603,7 +603,7 @@
 
     if (state.isOwner) {
       state.customersUnsubscribe = fb.db
-        .collection('users')
+        .collection('customers')
         .limit(100)
         .onSnapshot(
           (snap) => {
@@ -913,7 +913,7 @@
 
       const custStatusBtn = e.target.closest('[data-cust-status]');
       if (custStatusBtn && fb && state.isOwner) {
-        fb.db.collection('users').doc(custStatusBtn.dataset.custStatus).set({ status: custStatusBtn.dataset.val }, { merge: true });
+        fb.db.collection('customers').doc(custStatusBtn.dataset.custStatus).set({ status: custStatusBtn.dataset.val }, { merge: true });
         return;
       }
 
@@ -1014,7 +1014,7 @@
           const result = await fb.auth.signInWithPopup(provider);
           const user = result.user;
           if (user) {
-            const userRef = fb.db.collection('users').doc(user.uid);
+            const userRef = fb.db.collection('customers').doc(user.uid);
             const doc = await userRef.get();
             if (!doc.exists) {
               await userRef.set({
@@ -1058,7 +1058,7 @@
       const pass = document.getElementById('signupPassword').value;
       try {
         const cred = await fb.auth.createUserWithEmailAndPassword(email, pass);
-        await fb.db.collection('users').doc(cred.user.uid).set({
+        await fb.db.collection('customers').doc(cred.user.uid).set({
           fullName,
           email,
           phone,
@@ -1146,7 +1146,7 @@
       const totalLkr = buySubtotal + rentSubtotal;
 
       const orderDoc = {
-        userId: state.currentUser.uid,
+        customerUid: state.currentUser.uid,
         customerEmail: state.currentUser.email || '',
         customerName: document.getElementById('custName').value.trim(),
         customerPhone: document.getElementById('custPhone').value.trim(),
@@ -1158,7 +1158,8 @@
         notes: document.getElementById('custNotes').value.trim(),
         items: state.bag,
         totalLkr,
-        status: 'Pending',
+        status: 'Placed',
+        trackingNumber: '',
         framePhotoDataUrl: state.framePhotoDataUrl || null,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       };
@@ -1192,6 +1193,7 @@
       await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add({
         senderUid: state.currentUser.uid,
         senderEmail: state.currentUser.email || '',
+        senderRole: state.isOwner ? 'owner' : 'customer',
         text,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
