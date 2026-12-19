@@ -16,6 +16,12 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="css/styles.css" />
+  <style id="drio-security-ui-guards">
+    #toastContainer, .toast-container, .toast { display: none !important; }
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+    img { -webkit-user-drag: none; user-drag: none; }
+  </style>
 </head>
 <body>
   <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
@@ -1587,7 +1593,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="js/data.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="app-v11.js?v=11"></script>
 
+  <script id="drio-inline-guard">
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
+    document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
+  </script>
 </body>
 </html>

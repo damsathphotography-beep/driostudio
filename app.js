@@ -158,6 +158,20 @@
     adminUnlocked: false
   };
 
+  function stripHeavyMediaForStorage(list) {
+    return (list || []).slice(0, 200).map((c) => {
+      if (!c) return c;
+      const copy = { ...c };
+      if (typeof copy.avatarPhoto === 'string' && copy.avatarPhoto.startsWith('data:')) {
+        copy.avatarPhoto = '';
+      }
+      if (typeof copy.idPhoto === 'string' && copy.idPhoto.startsWith('data:')) {
+        copy.idPhoto = '';
+      }
+      return copy;
+    });
+  }
+
   function safeJsonParse(raw, fallback) {
     try {
       return raw ? JSON.parse(raw) : fallback;
@@ -243,7 +257,7 @@
     container.appendChild(toast);
     setTimeout(() => {
       toast.remove();
-    }, 3500);
+    }, 1800);
   }
 
   function generateOrderId(prefix = 'DRIO') {
@@ -921,6 +935,7 @@
 
       document.getElementById('authProfileName').textContent = c.fullName;
       document.getElementById('authProfileIdentifier').textContent = `${c.email || c.contactIdentifier} • ${c.phone}`;
+      const ownerMatch = isOwnerEmail(c.email) || isOwnerEmail(c.contactIdentifier);
       const initialLetter = encodeURIComponent((c.fullName || 'U').trim().charAt(0).toUpperCase() || 'U');
       const fallbackAvatar = ownerMatch
         ? (window.DRIO_CONFIG?.ownerPhoto || 'assets/images/owner-sandaru.jpg')
@@ -932,8 +947,6 @@
       document.getElementById('editProfileEmail').value = c.email || '';
       document.getElementById('editProfileAddress').value = c.address || '';
       document.getElementById('editProfilePostal').value = c.postalCode || '';
-
-      const ownerMatch = isOwnerEmail(c.email) || isOwnerEmail(c.contactIdentifier);
       ownerCtrlBtn.classList.toggle('hidden', !ownerMatch);
 
       const custNameEl = document.getElementById('custName');
@@ -1011,7 +1024,7 @@
     }
 
     state.currentCustomer = customer;
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
     localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(customer));
     syncRecordToFirestore('customers', customer.customerId, customer);
 
@@ -1163,7 +1176,7 @@
           createdAt: new Date().toLocaleString('en-LK')
         };
         state.customers.unshift(ownerRec);
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
       }
       state.adminUnlocked = true;
       loginWithCustomerRecord(ownerRec);
@@ -1503,7 +1516,7 @@
           state.customers[idx].nicNumber = customerNic;
           state.customers[idx].idPhoto = idPhotoData;
           state.currentCustomer = state.customers[idx];
-          localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+          localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
           localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
           syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
           renderAdminCustomers();
@@ -1523,7 +1536,7 @@
           createdAt: new Date().toLocaleString('en-LK')
         };
         state.customers.unshift(guestCust);
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
         syncRecordToFirestore('customers', guestCust.customerId, guestCust);
         renderAdminCustomers();
       }
@@ -1860,7 +1873,7 @@
     const idx = state.customers.findIndex((c) => c.customerId === customerId);
     if (idx === -1) return;
     state.customers[idx].accountStatus = status;
-    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
     syncRecordToFirestore('customers', customerId, state.customers[idx]);
     syncCustomerToUI();
     renderAdminCustomers();
@@ -2122,6 +2135,21 @@
 
   /* ==================== EVENT BINDINGS ==================== */
   function bindEvents() {
+    // Disable right-click context menu
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Block common DevTools & View Source shortcuts
+    document.addEventListener('keydown', (e) => {
+      const key = (e.key || '').toUpperCase();
+      if (
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && (key === 'I' || key === 'J' || key === 'C')) ||
+        (e.ctrlKey && key === 'U')
+      ) {
+        e.preventDefault();
+        return false;
+      }
+    });
     document.addEventListener('click', (e) => {
       const navEl = e.target.closest('[data-nav-page]');
       if (!navEl) return;
@@ -2241,7 +2269,7 @@
         state.currentCustomer.avatarPhoto = dataUrl;
         const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
         if (idx !== -1) state.customers[idx].avatarPhoto = dataUrl;
-        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+        localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
         localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
         syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
         syncCustomerToUI();
@@ -2263,12 +2291,12 @@
 
       const idx = state.customers.findIndex((c) => c.customerId === state.currentCustomer.customerId);
       if (idx !== -1) state.customers[idx] = state.currentCustomer;
-      localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers));
+      localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
       localStorage.setItem(STORAGE_KEYS.CURRENT_CUSTOMER, JSON.stringify(state.currentCustomer));
       syncRecordToFirestore('customers', state.currentCustomer.customerId, state.currentCustomer);
       syncCustomerToUI();
       renderAdminCustomers();
-      showToast('Profile details saved!');
+      // showToast('Profile details saved!');
     });
 
     document.getElementById('goToOwnerControlBtn').addEventListener('click', () => {
@@ -2801,7 +2829,7 @@
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
-    const flakeCount = width < 720 ? 24 : 44;
+    const flakeCount = width < 720 ? 14 : 26;
     const flakes = Array.from({ length: flakeCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -2832,7 +2860,13 @@
       ctx.restore();
     }
 
-    function tick() {
+    let lastFrame = 0;
+    function tick(now) {
+      if (now - lastFrame < 42) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      lastFrame = now;
       ctx.clearRect(0, 0, width, height);
       const isDark = state.theme === 'dark';
 
@@ -2908,7 +2942,7 @@
               if (!byId.has(key)) byId.set(key, lc);
             });
             state.customers = Array.from(byId.values());
-            localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(state.customers.slice(0, 200)));
+            localStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(stripHeavyMediaForStorage(state.customers)));
             syncCustomerToUI();
             renderAdminCustomers();
           },
