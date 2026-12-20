@@ -838,14 +838,27 @@
       .join('');
   }
 
+  function getMergedOrders() {
+    const map = new Map();
+    (Array.isArray(state.orders) ? state.orders : []).forEach((o) => {
+      if (o && o.id) map.set(o.id, o);
+    });
+    const localOrders = loadJson('drio_local_orders_v1', []);
+    (Array.isArray(localOrders) ? localOrders : []).forEach((o) => {
+      if (o && o.id && !map.has(o.id)) map.set(o.id, o);
+    });
+    return Array.from(map.values());
+  }
+
   function renderAdminOrders() {
+    const merged = getMergedOrders();
     const tbody = document.getElementById('adminOrdersTbody');
     const countEl = document.getElementById('adminOrderCount');
-    if (countEl) countEl.textContent = String(state.orders.length);
+    if (countEl) countEl.textContent = String(merged.length);
 
     let buyTotal = 0;
     let rentTotal = 0;
-    state.orders.forEach((o) => {
+    merged.forEach((o) => {
       const amt = Number(o.totalLkr) || 0;
       if (o.hasRental) rentTotal += amt;
       else buyTotal += amt;
@@ -859,23 +872,30 @@
     setText('adminTotalIncome', formatLkr(buyTotal + rentTotal));
 
     if (!tbody) return;
-    tbody.innerHTML = state.orders
-      .map(
-        (o) => `<tr>
-          <td>${escapeHtml(o.id.slice(0, 8))}</td>
-          <td>${escapeHtml(o.id.slice(0, 8))}</td>
+    tbody.innerHTML = merged
+      .map((o) => {
+        const photoBadge = o.framePhotoDataUrl
+          ? `<br/><a href="${escapeHtml(o.framePhotoDataUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:#22c55e;">🖼️ View Frame Photo</a>`
+          : (o.hasFramePhoto ? '<br/><small class="muted">🖼️ Frame Photo Attached</small>' : '');
+        const itemsText = (o.items || []).map((i) => escapeHtml(i.name + ' ×' + (i.qty || 1))).join(', ');
+        const timeText = o.createdAtIso ? escapeHtml(String(o.createdAtIso).slice(0, 16).replace('T', ' ')) : '-';
+        return `<tr>
+          <td>${timeText}</td>
+          <td><strong>${escapeHtml(o.id)}</strong></td>
           <td>${o.hasRental ? 'Rental' : 'Order'}</td>
-          <td><strong>${escapeHtml(o.customerName || '')}</strong><br/><small>${escapeHtml(o.customerPhone || '')}</small></td>
-          <td>${(o.items || []).map((i) => escapeHtml(i.name + ' ×' + i.qty)).join(', ')}</td>
+          <td><strong>${escapeHtml(o.customerName || '')}</strong><br/><small>${escapeHtml(o.customerPhone || '')}</small>${o.nic ? '<br/><small>NIC: ' + escapeHtml(o.nic) + '</small>' : ''}</td>
+          <td>${itemsText}${photoBadge}</td>
           <td>${formatLkr(o.totalLkr)}</td>
-          <td>${escapeHtml(o.status || 'Pending')}</td>
-          <td>
-            <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Confirmed">Confirm</button>
+          <td><span class="status-pill">${escapeHtml(o.status || 'Pending')}</span></td>
+          <td style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Approved">Approve</button>
             <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Dispatched">Dispatch</button>
+            <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Completed">Complete</button>
+            <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Cancelled">Cancel</button>
             <button type="button" class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(o.id)}">Chat</button>
           </td>
-        </tr>`
-      )
+        </tr>`;
+      })
       .join('');
   }
 
@@ -933,7 +953,8 @@
     const metaEl = document.getElementById('profilePageMeta');
     if (metaEl) metaEl.textContent = `${state.currentUser.email || ''} • ${(state.profileData && state.profileData.phone) || ''}`;
 
-    const filtered = state.orders.filter((o) => state.darazTab === 'all' || normalizeOrderBucket(o.status) === state.darazTab);
+    const allOrders = state.isOwner ? getMergedOrders() : getMergedOrders().filter((o) => !o.customerUid || o.customerUid === state.currentUser.uid || o.customerEmail === state.currentUser.email);
+    const filtered = allOrders.filter((o) => state.darazTab === 'all' || normalizeOrderBucket(o.status) === state.darazTab);
     const html = filtered.length
       ? filtered
           .map(
@@ -1276,10 +1297,18 @@
       }
 
       const orderStatusBtn = e.target.closest('[data-order-status]');
-      if (orderStatusBtn && fb && state.isOwner) {
+      if (orderStatusBtn && state.isOwner) {
         const oid = orderStatusBtn.dataset.orderStatus;
         const nextStatus = orderStatusBtn.dataset.nextStatus;
-        fb.db.collection('orders').doc(oid).set({ status: nextStatus }, { merge: true }).catch(() => {});
+        const localOrders = loadJson('drio_local_orders_v1', []);
+        const updatedLocal = localOrders.map((o) => (o && o.id === oid ? { ...o, status: nextStatus } : o));
+        saveJson('drio_local_orders_v1', updatedLocal);
+        state.orders = state.orders.map((o) => (o && o.id === oid ? { ...o, status: nextStatus } : o));
+        if (fb && fb.db) {
+          fb.db.collection('orders').doc(oid).set({ status: nextStatus, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
+        }
+        renderAdminOrders();
+        renderProfilePage();
         return;
       }
 
@@ -1568,7 +1597,7 @@
     syncAuthUI();
   }
 
-  window.DRIO_APP = {
+    window.DRIO_APP = {
     getState: () => ({ page: state.page, lang: state.lang, isOwner: state.isOwner, signedIn: Boolean(state.currentUser) }),
     navigateTo,
     openBagDrawer,
