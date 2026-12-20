@@ -54,6 +54,13 @@
     newPhotoDataUrl: null,
     newGearDataUrl: null,
     newFrameDataUrl: null,
+    chatAttachmentDataUrl: null,
+    chatAttachmentName: '',
+    waOtpPhone: '',
+    waOtpExpiresAt: 0,
+    waOtpVerified: false,
+    waOtpChallengeId: '',
+    waOtpAttempts: 0,
     selectedShootPackage: '',
     cloudGallery: [],
     cloudGear: [],
@@ -310,6 +317,192 @@
 
   function getWhatsappRelayUrl() {
     return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || '';
+  }
+
+  function normalizeLkPhone(raw) {
+    const digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('94')) return digits;
+    if (digits.startsWith('0')) return '94' + digits.slice(1);
+    return '94' + digits;
+  }
+
+  function getOtpInputEl() {
+    return (
+      document.getElementById('signupOtpInput') ||
+      document.getElementById('waOtpInput') ||
+      document.getElementById('otpCodeInput') ||
+      document.querySelector('#customerSignupForm input[name*="otp" i], #authModal input[placeholder*="OTP" i], #authModal input[placeholder*="code" i]')
+    );
+  }
+
+  function getVerifyOtpBtnEl() {
+    return (
+      document.getElementById('verifyOtpBtn') ||
+      document.getElementById('verifyWaOtpBtn') ||
+      document.querySelector('#authModal button[data-verify-otp]')
+    );
+  }
+
+  function ensureOtpUiBox() {
+    const form = document.getElementById('customerSignupForm');
+    if (!form) return null;
+    let box = document.getElementById('drioWaOtpBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'drioWaOtpBox';
+      box.style.cssText = 'margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(148,163,184,0.1);';
+      box.innerHTML = `
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="password" id="signupOtpInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit WhatsApp OTP" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;" />
+          <button type="button" id="verifyOtpBtn" class="btn btn-outline btn-sm">Verify OTP</button>
+          <button type="button" id="resendWaOtpBtn" class="btn btn-outline btn-sm">Resend</button>
+        </div>
+        <small id="waOtpStatusMsg" class="muted" style="display:block;margin-top:6px;"></small>
+      `;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) form.insertBefore(box, submitBtn);
+      else form.appendChild(box);
+    }
+    return box;
+  }
+
+  function setOtpStatus(msg, isError) {
+    ensureOtpUiBox();
+    const el = document.getElementById('waOtpStatusMsg');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.style.color = isError ? '#ef4444' : '#22c55e';
+  }
+
+  async function sha256Hex(str) {
+    const data = new TextEncoder().encode(String(str || ''));
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function getOtpVerifyEndpoint() {
+    return (
+      localStorage.getItem('drio_wa_otp_verify_url_v1') ||
+      cfg.whatsappOtpVerifyUrl ||
+      getWhatsappRelayUrl() ||
+      ''
+    );
+  }
+
+  async function sendWhatsappSignupOtp(phoneRaw) {
+    const normalized = normalizeLkPhone(phoneRaw);
+    if (!normalized || normalized.length < 11) {
+      alert('Please enter a valid Sri Lanka phone/WhatsApp number.');
+      return false;
+    }
+
+    const challengeId = 'otp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+    state.waOtpChallengeId = challengeId;
+    state.waOtpPhone = normalized;
+    state.waOtpExpiresAt = Date.now() + 5 * 60 * 1000;
+    state.waOtpVerified = false;
+    state.waOtpAttempts = 0;
+
+    ensureOtpUiBox();
+    const targetPhone = document.getElementById('otpTargetPhone');
+    if (targetPhone) targetPhone.textContent = '+' + normalized;
+    document.getElementById('smsStep1Box')?.classList.add('hidden');
+    document.getElementById('customerSignupForm')?.classList.remove('hidden');
+
+    const relayUrl = getWhatsappRelayUrl() || getWebhookUrl();
+    if (!relayUrl) {
+      setOtpStatus('WhatsApp relay is not configured yet. Please contact support.', true);
+      return false;
+    }
+
+    const isAppsScript = /script\.google\.com/i.test(relayUrl);
+    try {
+      await fetch(relayUrl, {
+        method: 'POST',
+        mode: isAppsScript ? 'no-cors' : 'cors',
+        headers: {
+          'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json'
+        },
+        body: JSON.stringify({
+          event: 'SEND_SIGNUP_OTP',
+          channel: 'whatsapp_otp',
+          challengeId,
+          phone: normalized,
+          expiresInMinutes: 5
+        }),
+        keepalive: true
+      });
+      setOtpStatus('OTP sent to +' + normalized + ' via WhatsApp (expires in 5 min).', false);
+      return true;
+    } catch (_) {
+      setOtpStatus('Could not reach WhatsApp relay. Please try again.', true);
+      return false;
+    }
+  }
+
+  async function verifyWhatsappSignupOtp() {
+    const input = getOtpInputEl();
+    const entered = (input ? input.value : '').trim();
+    if (!state.waOtpChallengeId) {
+      setOtpStatus('Please send an OTP first.', true);
+      return false;
+    }
+    if (Date.now() > state.waOtpExpiresAt) {
+      state.waOtpVerified = false;
+      setOtpStatus('OTP expired. Click Resend to get a new code.', true);
+      return false;
+    }
+    if (!/^[0-9]{6}$/.test(entered)) {
+      setOtpStatus('Enter the 6-digit OTP sent to WhatsApp.', true);
+      return false;
+    }
+    if (state.waOtpAttempts >= 5) {
+      state.waOtpVerified = false;
+      setOtpStatus('Too many attempts. Click Resend for a new code.', true);
+      return false;
+    }
+    state.waOtpAttempts += 1;
+
+    const verifyUrl = getOtpVerifyEndpoint();
+    if (!verifyUrl) {
+      setOtpStatus('OTP verification service is not configured.', true);
+      return false;
+    }
+
+    try {
+      const codeHash = await sha256Hex(state.waOtpChallengeId + ':' + state.waOtpPhone + ':' + entered);
+      const res = await fetch(verifyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'VERIFY_SIGNUP_OTP',
+          challengeId: state.waOtpChallengeId,
+          phone: state.waOtpPhone,
+          codeHash
+        })
+      });
+      if (!res.ok) {
+        state.waOtpVerified = false;
+        setOtpStatus('Invalid or expired OTP code.', true);
+        return false;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data && data.verified === true) {
+        state.waOtpVerified = true;
+        setOtpStatus('WhatsApp OTP verified!', false);
+        return true;
+      }
+      state.waOtpVerified = false;
+      setOtpStatus('Invalid or expired OTP code.', true);
+      return false;
+    } catch (_) {
+      state.waOtpVerified = false;
+      setOtpStatus('Could not verify OTP. Check relay/verification endpoint.', true);
+      return false;
+    }
   }
 
   async function notifyOwnerViaWebhook(orderId, orderDoc) {
@@ -1073,9 +1266,17 @@
               const m = d.data();
               const isMe = m.senderUid === state.currentUser.uid;
               const roleLabel = m.senderRole === 'owner' ? 'Studio Owner' : (m.senderEmail || 'Customer');
+              const mediaSrc = m.imageDataUrl || m.attachmentDataUrl || '';
+              const imgHtml = mediaSrc
+                ? `<div style="margin-top:6px;">
+                     <img src="${escapeHtml(mediaSrc)}" alt="Chat photo" style="max-width:220px;max-height:180px;border-radius:8px;display:inline-block;" />
+                     <div style="margin-top:4px;"><a href="${escapeHtml(mediaSrc)}" download="${escapeHtml(m.imageName || ('drio-chat-' + d.id.slice(0, 8) + '.jpg'))}" class="btn btn-outline btn-sm">Download</a></div>
+                   </div>`
+                : '';
               return `<div class="chat-msg" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:${isMe ? 'rgba(59,130,246,0.14)' : 'rgba(148,163,184,0.14)'};text-align:${isMe ? 'right' : 'left'};">
                 <small style="opacity:0.75;display:block;"><strong>${escapeHtml(roleLabel)}</strong></small>
-                <div>${escapeHtml(m.text || '')}</div>
+                ${m.text ? `<div>${escapeHtml(m.text)}</div>` : ''}
+                ${imgHtml}
               </div>`;
             })
             .join('');
@@ -1514,14 +1715,24 @@
       document.getElementById('loginFlowPane')?.classList.remove('hidden');
     });
 
-    // Show full signup form when clicking "Send code via SMS" (allows creating email/password account directly)
-    document.getElementById('sendSmsCodeBtn')?.addEventListener('click', () => {
+    // Send OTP via WhatsApp relay & reveal signup form
+    document.getElementById('sendSmsCodeBtn')?.addEventListener('click', async () => {
       const phoneInput = document.getElementById('signupLkPhoneInput');
       const phone = phoneInput ? phoneInput.value.trim() : '';
-      const targetPhone = document.getElementById('otpTargetPhone');
-      if (targetPhone && phone) targetPhone.textContent = '+94 ' + phone;
-      document.getElementById('smsStep1Box')?.classList.add('hidden');
-      document.getElementById('customerSignupForm')?.classList.remove('hidden');
+      await sendWhatsappSignupOtp(phone);
+    });
+
+    document.addEventListener('click', async (e) => {
+      if (e.target.closest('#verifyOtpBtn, #verifyWaOtpBtn, [data-verify-otp]')) {
+        e.preventDefault();
+        await verifyWhatsappSignupOtp();
+        return;
+      }
+      if (e.target.closest('#resendWaOtpBtn, [data-resend-otp]')) {
+        e.preventDefault();
+        const phone = document.getElementById('signupLkPhoneInput')?.value.trim() || state.waOtpPhone;
+        await sendWhatsappSignupOtp(phone);
+      }
     });
     document.getElementById('changePhoneBtn')?.addEventListener('click', () => {
       document.getElementById('customerSignupForm')?.classList.add('hidden');
@@ -1579,17 +1790,32 @@
       const postalCode = document.getElementById('signupPostalCode').value.trim();
       const address = document.getElementById('signupAddress').value.trim();
       const pass = document.getElementById('signupPassword').value;
+
+      const normalizedPhone = normalizeLkPhone(phone);
+      if (!state.waOtpCode || state.waOtpPhone !== normalizedPhone) {
+        const sent = await sendWhatsappSignupOtp(phone);
+        if (!sent) return;
+        return alert('Please verify the 6-digit WhatsApp OTP sent to your number first.');
+      }
+      if (!state.waOtpVerified && !(await verifyWhatsappSignupOtp())) {
+        return alert('Invalid or expired WhatsApp OTP. Please verify before signing up.');
+      }
+
       try {
         const cred = await fb.auth.createUserWithEmailAndPassword(email, pass);
         await fb.db.collection('customers').doc(cred.user.uid).set({
           fullName,
           email,
           phone,
+          whatsappPhone: normalizedPhone,
+          whatsappVerified: true,
           postalCode,
           address,
           role: 'customer',
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        state.waOtpChallengeId = '';
+        state.waOtpVerified = false;
         closeModal('authModal');
       } catch (err) {
         alert(err.message || 'Sign up failed.');
@@ -1727,7 +1953,71 @@
       }
     });
 
-    // Chat submit (with error handling)
+    // Ensure chat form has a photo attachment button & preview
+    (function ensureChatAttachmentControls() {
+      const form = document.getElementById('orderChatForm');
+      if (!form || document.getElementById('orderChatPhotoInput')) return;
+
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'image/*';
+      fileInput.id = 'orderChatPhotoInput';
+      fileInput.style.display = 'none';
+
+      const attachBtn = document.createElement('button');
+      attachBtn.type = 'button';
+      attachBtn.id = 'orderChatAttachBtn';
+      attachBtn.className = 'btn btn-outline btn-sm';
+      attachBtn.textContent = 'Photo';
+
+      const previewWrap = document.createElement('div');
+      previewWrap.id = 'orderChatAttachmentPreview';
+      previewWrap.className = 'hidden';
+      previewWrap.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 10px;border-radius:8px;background:rgba(148,163,184,0.14);';
+      previewWrap.innerHTML = `
+        <img id="orderChatAttachmentImg" alt="Attachment preview" style="max-height:56px;border-radius:6px;" />
+        <small id="orderChatAttachmentName" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></small>
+        <button type="button" id="orderChatClearAttachmentBtn" class="btn btn-outline btn-sm">✕</button>
+      `;
+
+      const inputEl = document.getElementById('orderChatInput') || form.querySelector('input, textarea');
+      if (inputEl && inputEl.parentNode) {
+        inputEl.parentNode.insertBefore(previewWrap, inputEl);
+        inputEl.parentNode.insertBefore(attachBtn, inputEl.nextSibling);
+      } else {
+        form.prepend(previewWrap);
+        form.appendChild(attachBtn);
+      }
+      form.appendChild(fileInput);
+
+      attachBtn.addEventListener('click', () => fileInput.click());
+
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const compressed = await compressImage(file, 900, 0.72, 550000);
+          state.chatAttachmentDataUrl = compressed;
+          state.chatAttachmentName = file.name || 'photo.jpg';
+          const img = document.getElementById('orderChatAttachmentImg');
+          const nameEl = document.getElementById('orderChatAttachmentName');
+          if (img) img.src = compressed;
+          if (nameEl) nameEl.textContent = state.chatAttachmentName;
+          previewWrap.classList.remove('hidden');
+        } catch (_) {
+          alert('Photo is too large. Please choose a smaller image.');
+        }
+      });
+
+      document.getElementById('orderChatClearAttachmentBtn')?.addEventListener('click', () => {
+        state.chatAttachmentDataUrl = null;
+        state.chatAttachmentName = '';
+        fileInput.value = '';
+        previewWrap.classList.add('hidden');
+      });
+    })();
+
+    // Chat submit (with photo attachment + error handling)
     document.getElementById('orderChatForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!fb || !state.currentUser || !state.activeChatOrderId) {
@@ -1735,16 +2025,24 @@
       }
       const input = document.getElementById('orderChatInput');
       const text = input ? input.value.trim() : '';
-      if (!text) return;
+      const imageDataUrl = state.chatAttachmentDataUrl || null;
+      if (!text && !imageDataUrl) return;
       try {
         await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add({
           senderUid: state.currentUser.uid,
           senderEmail: state.currentUser.email || '',
           senderRole: state.isOwner ? 'owner' : 'customer',
           text,
+          imageDataUrl,
+          imageName: state.chatAttachmentName || '',
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
-        input.value = '';
+        if (input) input.value = '';
+        state.chatAttachmentDataUrl = null;
+        state.chatAttachmentName = '';
+        const fileInput = document.getElementById('orderChatPhotoInput');
+        if (fileInput) fileInput.value = '';
+        document.getElementById('orderChatAttachmentPreview')?.classList.add('hidden');
       } catch (err) {
         alert('Message send failed: ' + (err.message || err));
       }
@@ -1787,11 +2085,21 @@
       }
     };
 
-    // Universal Save Profile Details handler (works with form submit OR button click)
-    const detectAndSaveProfile = () => {
-      const ppVisible = document.getElementById('profilePageContent') && !document.getElementById('profilePageContent').classList.contains('hidden');
-      const hasPpName = Boolean(document.getElementById('ppEditName'));
-      if (ppVisible && hasPpName) {
+    // Universal Save Profile Details handler (reads strictly from the clicked modal/page form)
+    const detectAndSaveProfile = (triggerEl) => {
+      const inAuthModal = Boolean(triggerEl && triggerEl.closest('#authModal, #editProfileForm'));
+      const inProfilePage = Boolean(triggerEl && triggerEl.closest('#profilePageContent, #ppProfileForm'));
+      if (inAuthModal && document.getElementById('editProfileName')) {
+        return saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
+      }
+      if (inProfilePage && document.getElementById('ppEditName')) {
+        return saveCustomerProfile('ppEditName', 'ppEditPhone', 'ppEditEmail', 'ppEditAddress', 'ppEditPostal');
+      }
+      const authOpen = document.getElementById('authModal') && !document.getElementById('authModal').classList.contains('hidden');
+      if (authOpen && document.getElementById('editProfileName')) {
+        return saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
+      }
+      if (document.getElementById('ppEditName')) {
         return saveCustomerProfile('ppEditName', 'ppEditPhone', 'ppEditEmail', 'ppEditAddress', 'ppEditPostal');
       }
       return saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
@@ -1801,13 +2109,13 @@
       const saveBtn = e.target.closest('#ppSaveProfileBtn, #saveProfileBtn, #editProfileSaveBtn, button[data-save-profile]');
       if (saveBtn) {
         e.preventDefault();
-        detectAndSaveProfile();
+        detectAndSaveProfile(saveBtn);
         return;
       }
       const anyBtn = e.target.closest('button');
       if (anyBtn && /save profile/i.test(anyBtn.textContent || '')) {
         e.preventDefault();
-        detectAndSaveProfile();
+        detectAndSaveProfile(anyBtn);
       }
     });
 
@@ -1837,6 +2145,37 @@
       if (statusEl) statusEl.textContent = 'Saved locally.';
     });
   }
+
+  // Inject high-contrast chat input & message styling so typing is always visible
+  (function injectChatFixStyles() {
+    if (document.getElementById('drio-chat-visibility-fix')) return;
+    const style = document.createElement('style');
+    style.id = 'drio-chat-visibility-fix';
+    style.textContent = `
+      #orderChatInput, #orderChatForm input[type="text"], #orderChatForm input:not([type]), #orderChatForm textarea {
+        color: #f8fafc !important;
+        background-color: #1e293b !important;
+        border: 1px solid rgba(148, 163, 184, 0.45) !important;
+        caret-color: #f8fafc !important;
+      }
+      #orderChatInput::placeholder, #orderChatForm input::placeholder, #orderChatForm textarea::placeholder {
+        color: #94a3b8 !important;
+      }
+      [data-theme="light"] #orderChatInput, [data-theme="light"] #orderChatForm input[type="text"], [data-theme="light"] #orderChatForm input:not([type]), [data-theme="light"] #orderChatForm textarea {
+        color: #0f172a !important;
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        caret-color: #0f172a !important;
+      }
+      [data-theme="light"] #orderChatInput::placeholder {
+        color: #64748b !important;
+      }
+      #orderChatMessages .chat-msg {
+        color: inherit !important;
+      }
+    `;
+    document.head.appendChild(style);
+  })();
 
   // Init
   document.getElementById('currentYear').textContent = String(new Date().getFullYear());
