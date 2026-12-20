@@ -160,6 +160,7 @@
       totalLkr: Number(orderDoc.totalLkr) || 0,
       items: orderDoc.items || [],
       hasFramePhoto: Boolean(orderDoc.framePhotoDataUrl),
+      framePhotoDataUrl: orderDoc.framePhotoDataUrl || '',
       notes: orderDoc.notes || ''
     };
     const isAppsScript = /script\.google\.com/i.test(url);
@@ -242,6 +243,7 @@
 
   function openBagDrawer() {
     renderBagDrawer();
+    fillCheckoutFromProfile(false);
     const backdrop = document.getElementById('bagBackdrop');
     const drawer = document.getElementById('bagDrawer');
     if (backdrop) backdrop.classList.remove('hidden');
@@ -725,6 +727,12 @@
             (o) => {
               const itemsText = (o.items || []).map((i) => `${i.name} ×${i.qty || 1}`).join(', ');
               const trackingHtml = o.trackingNumber ? `<div class="muted"><small>Tracking: ${escapeHtml(o.trackingNumber)}</small></div>` : '';
+              const photoHtml = o.framePhotoDataUrl
+                ? `<div style="margin-top:8px;">
+                     <img src="${escapeHtml(o.framePhotoDataUrl)}" alt="Customer frame photo" style="max-height:110px;border-radius:8px;display:block;margin-bottom:6px;" />
+                     <a href="${escapeHtml(o.framePhotoDataUrl)}" download="drio-order-${escapeHtml(o.id.slice(0, 8))}.jpg" class="btn btn-outline btn-sm">Download Photo</a>
+                   </div>`
+                : '';
               const customerLine = state.isOwner
                 ? `<div class="muted"><small>Customer: ${escapeHtml(o.customerName || o.customerEmail || 'Customer')} ${o.customerPhone ? '• ' + escapeHtml(o.customerPhone) : ''}</small></div>`
                 : '';
@@ -739,6 +747,7 @@
                 ${customerLine}
                 ${itemsText ? `<div class="muted"><small>${escapeHtml(itemsText)}</small></div>` : ''}
                 ${trackingHtml}
+                ${photoHtml}
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
                   ${ownerActions}
                   <button type="button" class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(o.id)}">Open Chat</button>
@@ -797,7 +806,7 @@
           <td>${escapeHtml(o.id.slice(0, 8))}</td>
           <td>${o.hasRental ? 'Rental' : 'Order'}</td>
           <td><strong>${escapeHtml(o.customerName || '')}</strong><br/><small>${escapeHtml(o.customerPhone || '')}</small></td>
-          <td>${(o.items || []).map((i) => escapeHtml(i.name + ' ×' + i.qty)).join(', ')}</td>
+          <td>${(o.items || []).map((i) => escapeHtml(i.name + ' ×' + i.qty)).join(', ')}${o.framePhotoDataUrl ? `<div style="margin-top:6px;"><img src="${escapeHtml(o.framePhotoDataUrl)}" alt="Photo" style="max-height:54px;border-radius:6px;vertical-align:middle;margin-right:6px;" /><a href="${escapeHtml(o.framePhotoDataUrl)}" download="order-${escapeHtml(o.id.slice(0, 8))}.jpg" class="btn btn-outline btn-sm">Download Photo</a></div>` : ''}</td>
           <td>${formatLkr(o.totalLkr)}</td>
           <td>${escapeHtml(o.status || 'Pending')}</td>
           <td>
@@ -1320,13 +1329,37 @@
       }
     };
 
-    document.getElementById('editProfileForm')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
+    // Universal Save Profile Details handler (works with form submit OR button click)
+    const detectAndSaveProfile = () => {
+      const ppVisible = document.getElementById('profilePageContent') && !document.getElementById('profilePageContent').classList.contains('hidden');
+      const hasPpName = Boolean(document.getElementById('ppEditName'));
+      if (ppVisible && hasPpName) {
+        return saveCustomerProfile('ppEditName', 'ppEditPhone', 'ppEditEmail', 'ppEditAddress', 'ppEditPostal');
+      }
+      return saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
+    };
+
+    document.addEventListener('click', (e) => {
+      const saveBtn = e.target.closest('#ppSaveProfileBtn, #saveProfileBtn, #editProfileSaveBtn, button[data-save-profile]');
+      if (saveBtn) {
+        e.preventDefault();
+        detectAndSaveProfile();
+        return;
+      }
+      const anyBtn = e.target.closest('button');
+      if (anyBtn && /save profile/i.test(anyBtn.textContent || '')) {
+        e.preventDefault();
+        detectAndSaveProfile();
+      }
     });
+
     document.getElementById('ppProfileForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       saveCustomerProfile('ppEditName', 'ppEditPhone', 'ppEditEmail', 'ppEditAddress', 'ppEditPostal');
+    });
+    document.getElementById('editProfileForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
     });
 
     // Refresh Orders button on profile page
