@@ -1106,7 +1106,7 @@
           name: user.displayName || user.email,
           email: user.email,
           provider: 'google',
-          status: evaluateOwnerRole(user) ? 'owner' : 'customer'
+          status: evaluateOwnerRole(user) ? 'owner' : 'pending'
         }
       });
     }
@@ -1497,6 +1497,31 @@
       });
       if (input) input.value = '';
     });
+
+
+    document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = (document.getElementById('adminEmailInput')?.value || '').trim().toLowerCase();
+      const pin = (document.getElementById('adminPinInput')?.value || '').trim();
+      const expectedPin = (cfg.ownerPin || localStorage.getItem('drio_owner_pin_v1') || '2026').trim();
+      if (email !== OWNER_EMAIL) {
+        alert('Owner Email එක වැරදියි. ' + OWNER_EMAIL + ' භාවිතා කරන්න.');
+        return;
+      }
+      if (pin !== expectedPin) {
+        alert('Studio PIN එක වැරදියි.');
+        return;
+      }
+      if (fb && fb.auth && (!state.currentUser || (state.currentUser.email || '').toLowerCase() !== OWNER_EMAIL)) {
+        await signInWithGoogle();
+        return;
+      }
+      state.isOwner = true;
+      syncAdminPanel();
+      subscribeFirestoreData();
+    });
+
+    document.getElementById('profilePageOpenAuthBtn')?.addEventListener('click', () => openModal('authModal'));
 
     document.getElementById('saveWebhookBtn')?.addEventListener('click', () => {
       const val = document.getElementById('webhookUrlInput')?.value.trim() || '';
