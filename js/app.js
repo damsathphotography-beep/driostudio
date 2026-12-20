@@ -78,7 +78,29 @@
       return fallback;
     }
   }
+function formatLkr(amount) {
+    return 'LKR ' + (Number(amount) || 0).toLocaleString('en-LK');
+  }
 
+  // 👇 මෙතනට paste කරන්න
+  function buildOrderWhatsAppUrl(orderId, orderDoc) {
+    const phone = (cfg.whatsappNumber || '').replace(/\D/g, '');
+    const itemsText = (orderDoc.items || [])
+      .map((i) => `- ${i.name} x${i.qty || 1} (${formatLkr(i.priceLkr)})`)
+      .join('\n');
+    const lines = [
+      `*DRIO Studio — New Order #${orderId.slice(0, 8)}*`,
+      `Name: ${orderDoc.customerName || ''}`,
+      `Phone: ${orderDoc.customerPhone || ''}`,
+      `Fulfillment: ${orderDoc.fulfillment || 'Pickup'}`,
+      orderDoc.address ? `Address: ${orderDoc.address}` : '',
+      `Total: ${formatLkr(orderDoc.totalLkr)}`,
+      orderDoc.framePhotoDataUrl ? 'Frame Photo: Attached in Firestore order' : '',
+      itemsText ? `Items:\n${itemsText}` : ''
+    ].filter(Boolean);
+    const text = encodeURIComponent(lines.join('\n'));
+    return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+  }
   function saveJson(key, val) {
     try {
       localStorage.setItem(key, JSON.stringify(val));
@@ -1168,6 +1190,13 @@
         const submitBtn = document.getElementById('submitOrderBtn');
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Placing Order...'; }
         const ref = await fb.db.collection('orders').add(orderDoc);
+
+        // 👇 මෙතනට paste කරන්න
+        const waUrl = buildOrderWhatsAppUrl(ref.id, orderDoc);
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+        state.bag = [];
+        state.framePhotoDataUrl = null;
         state.bag = [];
         state.framePhotoDataUrl = null;
         saveBag();
