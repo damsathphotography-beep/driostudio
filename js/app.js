@@ -1,5 +1,12 @@
 /**
- * DRIO Studio — Full Interactive + Hardened Client Application (js/app.js)
+ * DRIO Studio — Complete Client Application (js/app.js)
+ * Features:
+ * - WhatsApp OTP Sign-up & Verification (with clean backend endpoint support + clear status)
+ * - Email/Password Login & Google Sign-In (fixed error messages + Owner detection)
+ * - Customer Profile Save (Firestore customers/{uid} + local fallback)
+ * - Full Owner Control Panel (Add/Edit/Remove Frames, Gear, Gallery + Orders + Customers + Webhook)
+ * - Live Chat (per order or general studio support)
+ * - Cart / Bag Drawer (+ / - / remove qty, buy & rent separation)
  */
 (function () {
   'use strict';
@@ -15,7 +22,8 @@
     customGear: 'drio_custom_gear_v1',
     customFrames: 'drio_custom_frames_v1',
     tyConfig: 'drio_ty_config_v1',
-    comments: 'drio_comments_v1'
+    comments: 'drio_comments_v1',
+    profileDraft: 'drio_profile_draft_v1'
   };
 
   const state = {
@@ -28,10 +36,12 @@
     rentCategory: 'all',
     rentSearch: '',
     rentDays: 1,
-    rentStart: '',
-    rentEnd: '',
-    printsTab: 'both',
-    selectedTySizeId: (window.DRIO_THANKYOU_CONFIG && window.DRIO_THANKYOU_CONFIG.sizes && window.DRIO_THANKYOU_CONFIG.sizes[0] && window.DRIO_THANKYOU_CONFIG.sizes[0].id) || '5x7',
+    selectedTySizeId:
+      (window.DRIO_THANKYOU_CONFIG &&
+        window.DRIO_THANKYOU_CONFIG.sizes &&
+        window.DRIO_THANKYOU_CONFIG.sizes[0] &&
+        window.DRIO_THANKYOU_CONFIG.sizes[0].id) ||
+      '5x7',
     bag: [],
     currentUser: null,
     isOwner: false,
@@ -44,20 +54,14 @@
     chatUnsubscribe: null,
     ordersUnsubscribe: null,
     customersUnsubscribe: null,
-    framePhotoDataUrl: null,
-    commentMediaDataUrl: null,
-    commentMediaType: null,
-    newPhotoDataUrl: null,
     newGearDataUrl: null,
     newFrameDataUrl: null,
-    chatAttachmentDataUrl: null,
-    chatAttachmentName: '',
+    newPhotoDataUrl: null,
     waOtpPhone: '',
     waOtpExpiresAt: 0,
     waOtpVerified: false,
     waOtpChallengeId: '',
     waOtpAttempts: 0,
-    selectedShootPackage: '',
     cloudGallery: [],
     cloudGear: [],
     cloudFrames: [],
@@ -104,9 +108,165 @@
     return Boolean(user && user.email && user.email.toLowerCase().trim() === OWNER_EMAIL);
   }
 
-  function getTyConfig() {
-    const base = window.DRIO_THANKYOU_CONFIG || { creationFee: 600, sizes: [] };
-    return loadJson(STORAGE_KEYS.tyConfig, base);
+  function formatAuthError(err, fallback) {
+    const code = (err && err.code) || '';
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Email හෝ Password වැරදියි. Firebase Auth හි මෙම Email/Password account එක තවම නැත්නම් Sign up කරන්න හෝ Google Sign-In භාවිතා කරන්න.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'මෙම Email එක දැනටමත් register වී ඇත. Sign in කරන්න.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password එක අවම වශයෙන් අකුරු 6ක් විය යුතුය.';
+    }
+    return (err && err.message) || fallback;
+  }
+
+  function getWebhookUrl() {
+    return localStorage.getItem(STORAGE_KEYS.webhook) || cfg.googleSheetWebhookUrl || '';
+  }
+
+  function getWhatsappRelayUrl() {
+    return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || '';
+  }
+
+  function getOtpVerifyEndpoint() {
+    return localStorage.getItem('drio_wa_otp_verify_url_v1') || cfg.whatsappOtpVerifyUrl || getWhatsappRelayUrl() || '';
+  }
+
+  function normalizeLkPhone(raw) {
+    const digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('94')) return digits;
+    if (digits.startsWith('0')) return '94' + digits.slice(1);
+    return '94' + digits;
+  }
+
+  async function sha256Hex(str) {
+    const data = new TextEncoder().encode(String(str || ''));
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function setOtpStatus(msg, isError) {
+    let el = document.getElementById('waOtpStatusMsg');
+    if (!el) {
+      const form = document.getElementById('customerSignupForm');
+      if (!form) return;
+      el = document.createElement('small');
+      el.id = 'waOtpStatusMsg';
+      el.style.cssText = 'display:block;margin-top:6px;font-weight:500;';
+      form.prepend(el);
+    }
+    el.textContent = msg || '';
+    el.style.color = isError ? '#ef4444' : '#22c55e';
+  }
+
+  async function sendWhatsappSignupOtp(phoneRaw) {
+    const normalized = normalizeLkPhone(phoneRaw);
+    if (!normalized || normalized.length < 11) {
+      alert('කරුණාකර නිවැරදි Sri Lanka WhatsApp අංකයක් ඇතුළත් කරන්න (උදා: 0771234567).');
+      return false;
+    }
+
+    const challengeId = 'otp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+    state.waOtpChallengeId = challengeId;
+    state.waOtpPhone = normalized;
+    state.waOtpExpiresAt = Date.now() + 5 * 60 * 1000;
+    state.waOtpVerified = false;
+    state.waOtpAttempts = 0;
+
+    const targetPhone = document.getElementById('otpTargetPhone');
+    if (targetPhone) targetPhone.textContent = '+' + normalized;
+    document.getElementById('smsStep1Box')?.classList.add('hidden');
+    document.getElementById('customerSignupForm')?.classList.remove('hidden');
+
+    const relayUrl = getWhatsappRelayUrl() || getWebhookUrl();
+    if (!relayUrl) {
+      setOtpStatus('WhatsApp OTP relay URL එක js/data.js හෝ Owner Panel හි සකසා නැත.', true);
+      return false;
+    }
+
+    const isAppsScript = /script\.google\.com/i.test(relayUrl);
+    try {
+      await fetch(relayUrl, {
+        method: 'POST',
+        mode: isAppsScript ? 'no-cors' : 'cors',
+        headers: { 'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json' },
+        body: JSON.stringify({
+          event: 'SEND_SIGNUP_OTP',
+          channel: 'whatsapp_otp',
+          challengeId,
+          phone: normalized,
+          expiresInMinutes: 5
+        }),
+        keepalive: true
+      });
+      setOtpStatus('OTP code එක +' + normalized + ' WhatsApp වෙත යැව්වා (විනාඩි 5ක් වලංගුයි).', false);
+      return true;
+    } catch (_) {
+      setOtpStatus('WhatsApp relay එක සමඟ සම්බන්ධ වීමට නොහැකි විය.', true);
+      return false;
+    }
+  }
+
+  async function verifyWhatsappSignupOtp() {
+    const input = document.getElementById('signupOtpInput');
+    const entered = (input ? input.value : '').trim();
+    if (!state.waOtpChallengeId) {
+      setOtpStatus('පළමුව Send OTP click කර code එක ලබා ගන්න.', true);
+      return false;
+    }
+    if (Date.now() > state.waOtpExpiresAt) {
+      state.waOtpVerified = false;
+      setOtpStatus('OTP එක කල් ඉකුත් වී ඇත. Resend click කරන්න.', true);
+      return false;
+    }
+    if (!/^[0-9]{6}$/.test(entered)) {
+      setOtpStatus('WhatsApp වෙත ලැබුණු ඉලක්කම් 6 OTP code එක ඇතුළත් කරන්න.', true);
+      return false;
+    }
+    if (state.waOtpAttempts >= 5) {
+      state.waOtpVerified = false;
+      setOtpStatus('උත්සාහයන් වැඩියි. Resend click කර අලුත් code එකක් ගන්න.', true);
+      return false;
+    }
+    state.waOtpAttempts += 1;
+
+    const verifyUrl = getOtpVerifyEndpoint();
+    if (!verifyUrl) {
+      setOtpStatus('OTP verify endpoint URL එක සකසා නැත.', true);
+      return false;
+    }
+
+    try {
+      const codeHash = await sha256Hex(state.waOtpChallengeId + ':' + state.waOtpPhone + ':' + entered);
+      const res = await fetch(verifyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'VERIFY_SIGNUP_OTP',
+          challengeId: state.waOtpChallengeId,
+          phone: state.waOtpPhone,
+          codeHash
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data && data.verified === true) {
+        state.waOtpVerified = true;
+        setOtpStatus('WhatsApp OTP තහවුරු වුණා!', false);
+        return true;
+      }
+      state.waOtpVerified = false;
+      setOtpStatus('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත.', true);
+      return false;
+    } catch (_) {
+      state.waOtpVerified = false;
+      setOtpStatus('OTP verify කරන්න බැරි වුණා. Relay/Verify URL එක පරීක්ෂා කරන්න.', true);
+      return false;
+    }
   }
 
   function getOverrides(key) {
@@ -155,15 +315,33 @@
   }
 
   function getGalleryItems() {
-    return mergeCloudAndBase(state.cloudGallery, window.DRIO_PORTFOLIO, STORAGE_KEYS.customGallery, 'drio_removed_gallery_v1', 'drio_override_gallery_v1');
+    return mergeCloudAndBase(
+      state.cloudGallery,
+      window.DRIO_PORTFOLIO,
+      STORAGE_KEYS.customGallery,
+      'drio_removed_gallery_v1',
+      'drio_override_gallery_v1'
+    );
   }
 
   function getGearItems() {
-    return mergeCloudAndBase(state.cloudGear, window.DRIO_PRODUCTS, STORAGE_KEYS.customGear, 'drio_removed_gear_v1', 'drio_override_gear_v1');
+    return mergeCloudAndBase(
+      state.cloudGear,
+      window.DRIO_PRODUCTS,
+      STORAGE_KEYS.customGear,
+      'drio_removed_gear_v1',
+      'drio_override_gear_v1'
+    );
   }
 
   function getFrameItems() {
-    return mergeCloudAndBase(state.cloudFrames, window.DRIO_FRAMES, STORAGE_KEYS.customFrames, 'drio_removed_frames_v1', 'drio_override_frames_v1');
+    return mergeCloudAndBase(
+      state.cloudFrames,
+      window.DRIO_FRAMES,
+      STORAGE_KEYS.customFrames,
+      'drio_removed_frames_v1',
+      'drio_override_frames_v1'
+    );
   }
 
   async function upsertCatalogItem(collectionName, localCustomKey, item) {
@@ -219,159 +397,6 @@
       renderRentGrid();
     });
     bindCol('catalogGallery', 'cloudGallery', renderPortfolio);
-  }
-
-  function getWebhookUrl() {
-    return localStorage.getItem(STORAGE_KEYS.webhook) || cfg.googleSheetWebhookUrl || '';
-  }
-
-  function getWhatsappRelayUrl() {
-    return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || '';
-  }
-
-  function getOtpVerifyEndpoint() {
-    return localStorage.getItem('drio_wa_otp_verify_url_v1') || cfg.whatsappOtpVerifyUrl || getWhatsappRelayUrl() || '';
-  }
-
-  function normalizeLkPhone(raw) {
-    const digits = String(raw || '').replace(/[^0-9]/g, '');
-    if (!digits) return '';
-    if (digits.startsWith('94')) return digits;
-    if (digits.startsWith('0')) return '94' + digits.slice(1);
-    return '94' + digits;
-  }
-
-  async function sha256Hex(str) {
-    const data = new TextEncoder().encode(String(str || ''));
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  function setOtpStatus(msg, isError) {
-    let el = document.getElementById('waOtpStatusMsg');
-    if (!el) {
-      const form = document.getElementById('customerSignupForm');
-      if (!form) return;
-      el = document.createElement('small');
-      el.id = 'waOtpStatusMsg';
-      el.style.cssText = 'display:block;margin-top:6px;';
-      form.prepend(el);
-    }
-    el.textContent = msg || '';
-    el.style.color = isError ? '#ef4444' : '#22c55e';
-  }
-
-  async function sendWhatsappSignupOtp(phoneRaw) {
-    const normalized = normalizeLkPhone(phoneRaw);
-    if (!normalized || normalized.length < 11) {
-      alert('Please enter a valid Sri Lanka phone/WhatsApp number.');
-      return false;
-    }
-
-    const challengeId = 'otp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
-    state.waOtpChallengeId = challengeId;
-    state.waOtpPhone = normalized;
-    state.waOtpExpiresAt = Date.now() + 5 * 60 * 1000;
-    state.waOtpVerified = false;
-    state.waOtpAttempts = 0;
-
-    const targetPhone = document.getElementById('otpTargetPhone');
-    if (targetPhone) targetPhone.textContent = '+' + normalized;
-    document.getElementById('smsStep1Box')?.classList.add('hidden');
-    document.getElementById('customerSignupForm')?.classList.remove('hidden');
-
-    const relayUrl = getWhatsappRelayUrl() || getWebhookUrl();
-    if (!relayUrl) {
-      setOtpStatus('WhatsApp OTP relay URL is not configured yet.', true);
-      return false;
-    }
-
-    const isAppsScript = /script\.google\.com/i.test(relayUrl);
-    try {
-      await fetch(relayUrl, {
-        method: 'POST',
-        mode: isAppsScript ? 'no-cors' : 'cors',
-        headers: { 'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json' },
-        body: JSON.stringify({
-          event: 'SEND_SIGNUP_OTP',
-          channel: 'whatsapp_otp',
-          challengeId,
-          phone: normalized,
-          expiresInMinutes: 5
-        }),
-        keepalive: true
-      });
-      setOtpStatus('OTP sent to +' + normalized + ' via WhatsApp (expires in 5 min).', false);
-      return true;
-    } catch (_) {
-      setOtpStatus('Could not reach WhatsApp relay. Please try again.', true);
-      return false;
-    }
-  }
-
-  async function verifyWhatsappSignupOtp() {
-    const input = document.getElementById('signupOtpInput');
-    const entered = (input ? input.value : '').trim();
-    if (!state.waOtpChallengeId) {
-      setOtpStatus('Please send an OTP first.', true);
-      return false;
-    }
-    if (Date.now() > state.waOtpExpiresAt) {
-      state.waOtpVerified = false;
-      setOtpStatus('OTP expired. Click Resend to get a new code.', true);
-      return false;
-    }
-    if (!/^[0-9]{6}$/.test(entered)) {
-      setOtpStatus('Enter the 6-digit OTP sent to WhatsApp.', true);
-      return false;
-    }
-    if (state.waOtpAttempts >= 5) {
-      state.waOtpVerified = false;
-      setOtpStatus('Too many attempts. Click Resend for a new code.', true);
-      return false;
-    }
-    state.waOtpAttempts += 1;
-
-    const verifyUrl = getOtpVerifyEndpoint();
-    if (!verifyUrl) {
-      setOtpStatus('OTP verification endpoint is not configured.', true);
-      return false;
-    }
-
-    try {
-      const codeHash = await sha256Hex(state.waOtpChallengeId + ':' + state.waOtpPhone + ':' + entered);
-      const res = await fetch(verifyUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          event: 'VERIFY_SIGNUP_OTP',
-          challengeId: state.waOtpChallengeId,
-          phone: state.waOtpPhone,
-          codeHash
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data && data.verified === true) {
-        state.waOtpVerified = true;
-        setOtpStatus('WhatsApp OTP verified!', false);
-        return true;
-      }
-      state.waOtpVerified = false;
-      setOtpStatus('Invalid or expired OTP code.', true);
-      return false;
-    } catch (_) {
-      state.waOtpVerified = false;
-      setOtpStatus('Could not verify OTP. Check relay/verification endpoint.', true);
-      return false;
-    }
-  }
-
-  function formatAuthError(err, fallback) {
-    const code = (err && err.code) || '';
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-      return 'Invalid email or password. If you have not registered this email/password in Firebase Auth yet, use Sign up Now or Google Sign-In.';
-    }
-    return (err && err.message) || fallback;
   }
 
   function navigateTo(pageName) {
@@ -474,7 +499,10 @@
     const rentItems = state.bag.filter((i) => i.type === 'rent');
 
     const buySubtotal = buyItems.reduce((s, i) => s + (Number(i.priceLkr) || 0) * (Number(i.qty) || 1), 0);
-    const rentSubtotal = rentItems.reduce((s, i) => s + (Number(i.priceLkr) || 0) * (Number(i.qty) || 1) * Math.max(1, state.rentDays), 0);
+    const rentSubtotal = rentItems.reduce(
+      (s, i) => s + (Number(i.priceLkr) || 0) * (Number(i.qty) || 1) * Math.max(1, state.rentDays),
+      0
+    );
 
     const renderRow = (i, isRent) => `
       <div class="bag-item-row">
@@ -493,7 +521,8 @@
     const buyList = document.getElementById('bagBuyList');
     if (buyGroup && buyList) {
       buyGroup.classList.toggle('hidden', buyItems.length === 0);
-      document.getElementById('bagBuySubtotal').textContent = formatLkr(buySubtotal);
+      const subEl = document.getElementById('bagBuySubtotal');
+      if (subEl) subEl.textContent = formatLkr(buySubtotal);
       buyList.innerHTML = buyItems.map((i) => renderRow(i, false)).join('');
     }
 
@@ -501,8 +530,10 @@
     const rentList = document.getElementById('bagRentList');
     if (rentGroup && rentList) {
       rentGroup.classList.toggle('hidden', rentItems.length === 0);
-      document.getElementById('bagRentDaysLabel').textContent = state.rentDays + (state.rentDays === 1 ? ' Day' : ' Days');
-      document.getElementById('bagRentSubtotal').textContent = formatLkr(rentSubtotal);
+      const lblEl = document.getElementById('bagRentDaysLabel');
+      if (lblEl) lblEl.textContent = state.rentDays + (state.rentDays === 1 ? ' Day' : ' Days');
+      const rSubEl = document.getElementById('bagRentSubtotal');
+      if (rSubEl) rSubEl.textContent = formatLkr(rentSubtotal);
       rentList.innerHTML = rentItems.map((i) => renderRow(i, true)).join('');
     }
 
@@ -585,7 +616,7 @@
   }
 
   function renderThankYouBuilder() {
-    const tyCfg = getTyConfig();
+    const tyCfg = loadJson(STORAGE_KEYS.tyConfig, window.DRIO_THANKYOU_CONFIG || { creationFee: 600, sizes: [] });
     const sizes = tyCfg.sizes && tyCfg.sizes.length ? tyCfg.sizes : [{ id: '5x7', label: '5 x 7 Inches', pricePerCard: 70 }];
     const selected = sizes.find((s) => s.id === state.selectedTySizeId) || sizes[0];
     state.selectedTySizeId = selected.id;
@@ -662,20 +693,48 @@
     const base = Array.isArray(window.DRIO_INITIAL_COMMENTS) ? window.DRIO_INITIAL_COMMENTS : [];
     const list = state.comments.length ? state.comments : [...loadJson(STORAGE_KEYS.comments, []), ...base];
     feed.innerHTML = list
-      .map((c) => {
-        const mediaHtml =
-          c.mediaSrc && c.mediaType === 'video'
-            ? `<video src="${escapeHtml(c.mediaSrc)}" controls class="comment-media"></video>`
-            : c.mediaSrc
-            ? `<img src="${escapeHtml(c.mediaSrc)}" alt="Review media" class="comment-media" />`
-            : '';
-        return `<article class="comment-card">
+      .map(
+        (c) => `<article class="comment-card">
           <div class="comment-head"><strong>${escapeHtml(c.authorName || 'Client')}</strong><span>${'⭐'.repeat(Number(c.rating) || 5)}</span></div>
           <p>${escapeHtml(c.text || '')}</p>
-          ${mediaHtml}
-        </article>`;
-      })
+        </article>`
+      )
       .join('');
+  }
+
+  function fillProfileInputs() {
+    const p = state.profileData || loadJson(STORAGE_KEYS.profileDraft, {}) || {};
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && v !== undefined) el.value = v || '';
+    };
+    setVal('profileFullNameInput', p.fullName || (state.currentUser && state.currentUser.displayName) || '');
+    setVal('profilePhoneInput', p.phone || '');
+    setVal('profilePostalCodeInput', p.postalCode || '');
+    setVal('profileAddressInput', p.address || '');
+  }
+
+  async function saveCustomerProfile(patch) {
+    const draft = { ...(loadJson(STORAGE_KEYS.profileDraft, {}) || {}), ...(state.profileData || {}), ...patch };
+    saveJson(STORAGE_KEYS.profileDraft, draft);
+    state.profileData = draft;
+
+    if (fb && state.currentUser) {
+      await fb.db.collection('customers').doc(state.currentUser.uid).set(
+        {
+          uid: state.currentUser.uid,
+          email: state.currentUser.email || '',
+          fullName: draft.fullName || '',
+          phone: draft.phone || '',
+          postalCode: draft.postalCode || '',
+          address: draft.address || '',
+          role: state.isOwner ? 'owner' : 'customer',
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+    syncAuthUI();
   }
 
   function syncAuthUI() {
@@ -684,15 +743,24 @@
     const ownerEmailLabel = document.getElementById('ownerLoggedEmailLabel');
 
     if (state.currentUser) {
-      if (label) label.textContent = state.isOwner ? 'Owner' : (state.profileData && state.profileData.fullName) || 'Profile';
+      const displayName =
+        (state.profileData && state.profileData.fullName) ||
+        state.currentUser.displayName ||
+        state.currentUser.email ||
+        'Profile';
+      if (label) label.textContent = state.isOwner ? 'Owner' : displayName;
       if (goOwnerBtn) goOwnerBtn.classList.toggle('hidden', !state.isOwner);
       if (ownerEmailLabel) ownerEmailLabel.textContent = state.currentUser.email || OWNER_EMAIL;
       document.getElementById('authGuestView')?.classList.add('hidden');
       document.getElementById('authLoggedInView')?.classList.remove('hidden');
-      document.getElementById('authProfileName').textContent = (state.profileData && state.profileData.fullName) || state.currentUser.email || 'Account';
-      document.getElementById('authProfileIdentifier').textContent = state.currentUser.email || '';
-      document.getElementById('authProfileMethod').textContent = state.isOwner ? 'OWNER' : 'EMAIL';
-      document.getElementById('authProfileApprovalBadge').textContent = state.isOwner ? 'Verified Owner' : 'Customer';
+      const nameEl = document.getElementById('authProfileName');
+      if (nameEl) nameEl.textContent = displayName;
+      const idEl = document.getElementById('authProfileIdentifier');
+      if (idEl) idEl.textContent = state.currentUser.email || '';
+      const methodEl = document.getElementById('authProfileMethod');
+      if (methodEl) methodEl.textContent = state.isOwner ? 'OWNER' : 'EMAIL/GOOGLE';
+      const badgeEl = document.getElementById('authProfileApprovalBadge');
+      if (badgeEl) badgeEl.textContent = state.isOwner ? 'Verified Owner' : 'Customer';
     } else {
       if (label) label.textContent = 'Account';
       if (goOwnerBtn) goOwnerBtn.classList.add('hidden');
@@ -700,6 +768,7 @@
       document.getElementById('authLoggedInView')?.classList.add('hidden');
     }
 
+    fillProfileInputs();
     syncAdminPanel();
     renderProfilePage();
   }
@@ -728,7 +797,7 @@
       .map(
         (c) => `<tr>
           <td>${escapeHtml(c.email || c.id)}</td>
-          <td>EMAIL</td>
+          <td>${c.whatsappVerified ? 'WA-OTP' : 'ACCOUNT'}</td>
           <td><strong>${escapeHtml(c.fullName || c.email || c.id)}</strong><br/><small>${escapeHtml(c.address || '')}</small></td>
           <td>${escapeHtml(c.phone || '')}</td>
           <td>${escapeHtml(c.status || 'Active')}</td>
@@ -753,9 +822,13 @@
       if (o.hasRental) rentTotal += amt;
       else buyTotal += amt;
     });
-    document.getElementById('adminBuyIncome').textContent = formatLkr(buyTotal);
-    document.getElementById('adminRentIncome').textContent = formatLkr(rentTotal);
-    document.getElementById('adminTotalIncome').textContent = formatLkr(buyTotal + rentTotal);
+    const setText = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v;
+    };
+    setText('adminBuyIncome', formatLkr(buyTotal));
+    setText('adminRentIncome', formatLkr(rentTotal));
+    setText('adminTotalIncome', formatLkr(buyTotal + rentTotal));
 
     if (!tbody) return;
     tbody.innerHTML = state.orders
@@ -797,7 +870,13 @@
     };
 
     renderManage('adminGalleryList', getGalleryItems(), 'data-edit-gallery', 'data-del-gallery', (i) => i.category || 'Shoot');
-    renderManage('adminGearList', getGearItems(), 'data-edit-gear', 'data-del-gear', (i) => `Buy: ${formatLkr(i.buyPrice)} | Rent: ${formatLkr(i.rentPricePerDay)}/d`);
+    renderManage(
+      'adminGearList',
+      getGearItems(),
+      'data-edit-gear',
+      'data-del-gear',
+      (i) => `Buy: ${formatLkr(i.buyPrice)} | Rent: ${formatLkr(i.rentPricePerDay)}/d`
+    );
     renderManage('adminFramesList', getFrameItems(), 'data-edit-frame', 'data-del-frame', (i) => `${i.size || ''} • ${formatLkr(i.priceLkr)}`);
   }
 
@@ -822,9 +901,9 @@
     content?.classList.remove('hidden');
 
     const nameEl = document.getElementById('profilePageName');
-    if (nameEl) nameEl.textContent = (state.profileData && state.profileData.fullName) || state.currentUser.email;
+    if (nameEl) nameEl.textContent = (state.profileData && state.profileData.fullName) || state.currentUser.displayName || state.currentUser.email;
     const metaEl = document.getElementById('profilePageMeta');
-    if (metaEl) metaEl.textContent = state.currentUser.email || '';
+    if (metaEl) metaEl.textContent = `${state.currentUser.email || ''} • ${(state.profileData && state.profileData.phone) || ''}`;
 
     const filtered = state.orders.filter((o) => state.darazTab === 'all' || normalizeOrderBucket(o.status) === state.darazTab);
     const html = filtered.length
@@ -847,11 +926,11 @@
 
   function openOrderChat(orderId) {
     if (!fb || !state.currentUser) {
-      alert('Please sign in first to use live chat.');
+      alert('Live chat සඳහා පළමුව sign in වන්න.');
       openModal('authModal');
       return;
     }
-    const chatRoomId = orderId || ('studio-support-' + state.currentUser.uid);
+    const chatRoomId = orderId || 'studio-support-' + state.currentUser.uid;
     state.activeChatOrderId = chatRoomId;
     const titleEl = document.getElementById('orderChatTitle');
     if (titleEl) titleEl.textContent = orderId ? 'Order #' + orderId.slice(0, 8) : 'Live Studio Support Chat';
@@ -870,7 +949,7 @@
         (snap) => {
           if (!box) return;
           if (snap.empty) {
-            box.innerHTML = '<p class="muted" style="text-align:center;">No messages yet. Say hi to start chatting!</p>';
+            box.innerHTML = '<p class="muted" style="text-align:center;">No messages yet.</p>';
             return;
           }
           box.innerHTML = snap.docs
@@ -880,7 +959,6 @@
               return `<div class="chat-msg" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:${isMe ? 'rgba(59,130,246,0.14)' : 'rgba(148,163,184,0.14)'};text-align:${isMe ? 'right' : 'left'};">
                 <small style="opacity:0.75;display:block;"><strong>${escapeHtml(m.senderRole === 'owner' ? 'Studio Owner' : m.senderEmail || 'Customer')}</strong></small>
                 ${m.text ? `<div>${escapeHtml(m.text)}</div>` : ''}
-                ${m.imageDataUrl ? `<img src="${escapeHtml(m.imageDataUrl)}" alt="Chat photo" style="max-width:220px;border-radius:8px;margin-top:6px;" />` : ''}
               </div>`;
             })
             .join('');
@@ -909,10 +987,15 @@
       return;
     }
 
-    fb.db.collection('customers').doc(state.currentUser.uid).get().then((doc) => {
-      state.profileData = doc.exists ? doc.data() : { email: state.currentUser.email };
-      syncAuthUI();
-    }).catch(() => {});
+    fb.db
+      .collection('customers')
+      .doc(state.currentUser.uid)
+      .get()
+      .then((doc) => {
+        state.profileData = doc.exists ? doc.data() : { email: state.currentUser.email, fullName: state.currentUser.displayName || '' };
+        syncAuthUI();
+      })
+      .catch(() => {});
 
     const ordersRef = fb.db.collection('orders');
     const ordersQuery = state.isOwner
@@ -929,13 +1012,37 @@
     );
 
     if (state.isOwner) {
-      state.customersUnsubscribe = fb.db.collection('customers').limit(100).onSnapshot(
-        (snap) => {
-          state.customers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          renderAdminCustomers();
+      state.customersUnsubscribe = fb.db
+        .collection('customers')
+        .limit(100)
+        .onSnapshot(
+          (snap) => {
+            state.customers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            renderAdminCustomers();
+          },
+          () => {}
+        );
+    }
+  }
+
+  async function signInWithGoogle() {
+    if (!fb || !firebase.auth.GoogleAuthProvider) return alert('Google Sign-In available නැහැ.');
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      const cred = await fb.auth.signInWithPopup(provider);
+      await fb.db.collection('customers').doc(cred.user.uid).set(
+        {
+          uid: cred.user.uid,
+          email: cred.user.email || '',
+          fullName: cred.user.displayName || '',
+          role: evaluateOwnerRole(cred.user) ? 'owner' : 'customer',
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         },
-        () => {}
+        { merge: true }
       );
+      closeModal('authModal');
+    } catch (err) {
+      alert(formatAuthError(err, 'Google Sign-In failed.'));
     }
   }
 
@@ -946,6 +1053,8 @@
         e.preventDefault();
         return navigateTo(navLink.dataset.navPage);
       }
+      if (e.target.closest('#googleSignInBtn, [data-google-signin]')) return signInWithGoogle();
+
       const themeBtn = e.target.closest('[data-theme-choice]');
       if (themeBtn) return applyTheme(themeBtn.dataset.themeChoice);
       const langBtn = e.target.closest('[data-lang]');
@@ -954,7 +1063,11 @@
       const incBag = e.target.closest('[data-inc-bag]');
       if (incBag) {
         const it = state.bag.find((x) => x.key === incBag.dataset.incBag);
-        if (it) { it.qty += 1; saveBag(); renderBagDrawer(); }
+        if (it) {
+          it.qty += 1;
+          saveBag();
+          renderBagDrawer();
+        }
         return;
       }
       const decBag = e.target.closest('[data-dec-bag]');
@@ -979,28 +1092,50 @@
       const addBuy = e.target.closest('[data-add-buy]');
       if (addBuy) {
         const p = getGearItems().find((x) => x.id === addBuy.dataset.addBuy);
-        if (p) { addItemToBag({ key: 'buy-' + p.id, id: p.id, name: p.name, type: 'buy', priceLkr: Number(p.buyPrice) || 0 }); openBagDrawer(); }
+        if (p) {
+          addItemToBag({ key: 'buy-' + p.id, id: p.id, name: p.name, type: 'buy', priceLkr: Number(p.buyPrice) || 0 });
+          openBagDrawer();
+        }
         return;
       }
       const addRent = e.target.closest('[data-add-rent]');
       if (addRent) {
         const p = getGearItems().find((x) => x.id === addRent.dataset.addRent);
-        if (p) { addItemToBag({ key: 'rent-' + p.id, id: p.id, name: p.name, type: 'rent', priceLkr: Number(p.rentPricePerDay) || 0 }); openBagDrawer(); }
+        if (p) {
+          addItemToBag({ key: 'rent-' + p.id, id: p.id, name: p.name, type: 'rent', priceLkr: Number(p.rentPricePerDay) || 0 });
+          openBagDrawer();
+        }
         return;
       }
       const addFrame = e.target.closest('[data-add-frame]');
       if (addFrame) {
         const f = getFrameItems().find((x) => x.id === addFrame.dataset.addFrame);
-        if (f) { addItemToBag({ key: 'frame-' + f.id, id: f.id, name: f.name, type: 'buy', priceLkr: Number(f.priceLkr) || 0 }); openBagDrawer(); }
+        if (f) {
+          addItemToBag({ key: 'frame-' + f.id, id: f.id, name: f.name, type: 'buy', priceLkr: Number(f.priceLkr) || 0 });
+          openBagDrawer();
+        }
         return;
       }
 
       const delGallery = e.target.closest('[data-del-gallery]');
-      if (delGallery) return removeCatalogItem('catalogGallery', STORAGE_KEYS.customGallery, 'drio_removed_gallery_v1', delGallery.dataset.delGallery).then(() => { renderPortfolio(); renderAdminLists(); });
+      if (delGallery)
+        return removeCatalogItem('catalogGallery', STORAGE_KEYS.customGallery, 'drio_removed_gallery_v1', delGallery.dataset.delGallery).then(() => {
+          renderPortfolio();
+          renderAdminLists();
+        });
       const delGear = e.target.closest('[data-del-gear]');
-      if (delGear) return removeCatalogItem('catalogGear', STORAGE_KEYS.customGear, 'drio_removed_gear_v1', delGear.dataset.delGear).then(() => { renderBuyGrid(); renderRentGrid(); renderAdminLists(); });
+      if (delGear)
+        return removeCatalogItem('catalogGear', STORAGE_KEYS.customGear, 'drio_removed_gear_v1', delGear.dataset.delGear).then(() => {
+          renderBuyGrid();
+          renderRentGrid();
+          renderAdminLists();
+        });
       const delFrame = e.target.closest('[data-del-frame]');
-      if (delFrame) return removeCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, 'drio_removed_frames_v1', delFrame.dataset.delFrame).then(() => { renderFramesGrid(); renderAdminLists(); });
+      if (delFrame)
+        return removeCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, 'drio_removed_frames_v1', delFrame.dataset.delFrame).then(() => {
+          renderFramesGrid();
+          renderAdminLists();
+        });
 
       const editFrame = e.target.closest('[data-edit-frame]');
       if (editFrame) {
@@ -1018,21 +1153,69 @@
         return;
       }
 
+      const editGear = e.target.closest('[data-edit-gear]');
+      if (editGear) {
+        const item = getGearItems().find((x) => x.id === editGear.dataset.editGear);
+        if (!item) return;
+        const name = prompt('Gear Name:', item.name || '');
+        if (name === null) return;
+        const buyPrice = Number(prompt('Buy Price (LKR):', String(item.buyPrice || 0)));
+        const rentPricePerDay = Number(prompt('Rent Price / Day (LKR):', String(item.rentPricePerDay || 0)));
+        if (Number.isNaN(buyPrice) || Number.isNaN(rentPricePerDay)) return;
+        const patch = { name: name.trim(), buyPrice, rentPricePerDay, canBuy: buyPrice > 0, canRent: rentPricePerDay > 0 };
+        saveItemEdit(STORAGE_KEYS.customGear, 'drio_override_gear_v1', item.id, patch);
+        upsertCatalogItem('catalogGear', STORAGE_KEYS.customGear, { ...item, ...patch }).catch(() => {});
+        renderBuyGrid();
+        renderRentGrid();
+        renderAdminLists();
+        return;
+      }
+
       const openChatBtn = e.target.closest('[data-open-chat]');
       if (openChatBtn) return openOrderChat(openChatBtn.dataset.openChat);
+
+      const custStatusBtn = e.target.closest('[data-cust-status]');
+      if (custStatusBtn && fb && state.isOwner) {
+        const uid = custStatusBtn.dataset.custStatus;
+        const status = custStatusBtn.dataset.val;
+        fb.db.collection('customers').doc(uid).set({ status }, { merge: true }).catch(() => {});
+        return;
+      }
+
+      const orderStatusBtn = e.target.closest('[data-order-status]');
+      if (orderStatusBtn && fb && state.isOwner) {
+        const oid = orderStatusBtn.dataset.orderStatus;
+        const nextStatus = orderStatusBtn.dataset.nextStatus;
+        fb.db.collection('orders').doc(oid).set({ status: nextStatus }, { merge: true }).catch(() => {});
+        return;
+      }
 
       const adminTab = e.target.closest('[data-admin-tab]');
       if (adminTab) {
         document.querySelectorAll('.admin-tabs .pill-btn').forEach((b) => b.classList.remove('active'));
         adminTab.classList.add('active');
-        const map = { customers: 'adminTabCustomers', orders: 'adminTabOrders', gallery: 'adminTabGallery', gear: 'adminTabGear', prints: 'adminTabPrints', sheets: 'adminTabSheets' };
+        const map = {
+          customers: 'adminTabCustomers',
+          orders: 'adminTabOrders',
+          gallery: 'adminTabGallery',
+          gear: 'adminTabGear',
+          prints: 'adminTabPrints',
+          sheets: 'adminTabSheets'
+        };
         document.querySelectorAll('.admin-tab-pane').forEach((p) => p.classList.add('hidden'));
         document.getElementById(map[adminTab.dataset.adminTab])?.classList.remove('hidden');
       }
     });
 
     document.getElementById('restoreDefaultsBtn')?.addEventListener('click', () => {
-      ['drio_removed_gallery_v1', 'drio_removed_gear_v1', 'drio_removed_frames_v1', 'drio_override_gallery_v1', 'drio_override_gear_v1', 'drio_override_frames_v1'].forEach((k) => localStorage.removeItem(k));
+      [
+        'drio_removed_gallery_v1',
+        'drio_removed_gear_v1',
+        'drio_removed_frames_v1',
+        'drio_override_gallery_v1',
+        'drio_override_gear_v1',
+        'drio_override_frames_v1'
+      ].forEach((k) => localStorage.removeItem(k));
       renderPortfolio();
       renderBuyGrid();
       renderRentGrid();
@@ -1049,19 +1232,28 @@
     document.getElementById('mobileAuthBtn')?.addEventListener('click', () => openModal('authModal'));
     document.getElementById('closeAuthModalBtn')?.addEventListener('click', () => closeModal('authModal'));
     document.getElementById('closeOrderChatBtn')?.addEventListener('click', () => closeModal('orderChatModal'));
-    document.getElementById('goToOwnerControlBtn')?.addEventListener('click', () => { closeModal('authModal'); navigateTo('control-panel'); });
+    document.getElementById('goToOwnerControlBtn')?.addEventListener('click', () => {
+      closeModal('authModal');
+      navigateTo('control-panel');
+    });
 
     document.getElementById('switchToSignupBtn')?.addEventListener('click', () => {
       document.getElementById('loginFlowPane')?.classList.add('hidden');
       document.getElementById('signupFlowPane')?.classList.remove('hidden');
+      document.getElementById('smsStep1Box')?.classList.remove('hidden');
+      document.getElementById('customerSignupForm')?.classList.add('hidden');
     });
     document.getElementById('switchToLoginBtn')?.addEventListener('click', () => {
       document.getElementById('signupFlowPane')?.classList.add('hidden');
       document.getElementById('loginFlowPane')?.classList.remove('hidden');
     });
 
-    document.getElementById('sendSmsCodeBtn')?.addEventListener('click', () => sendWhatsappSignupOtp(document.getElementById('signupLkPhoneInput')?.value.trim()));
-    document.getElementById('resendOtpBtn')?.addEventListener('click', () => sendWhatsappSignupOtp(document.getElementById('signupLkPhoneInput')?.value.trim() || state.waOtpPhone));
+    document.getElementById('sendSmsCodeBtn')?.addEventListener('click', () =>
+      sendWhatsappSignupOtp(document.getElementById('signupLkPhoneInput')?.value.trim())
+    );
+    document.getElementById('resendOtpBtn')?.addEventListener('click', () =>
+      sendWhatsappSignupOtp(document.getElementById('signupLkPhoneInput')?.value.trim() || state.waOtpPhone)
+    );
     document.getElementById('changePhoneBtn')?.addEventListener('click', () => {
       document.getElementById('customerSignupForm')?.classList.add('hidden');
       document.getElementById('smsStep1Box')?.classList.remove('hidden');
@@ -1069,7 +1261,7 @@
 
     document.getElementById('customerLoginForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!fb) return alert('Firebase Auth not initialized.');
+      if (!fb) return alert('Firebase Auth initialized වී නැහැ.');
       const email = document.getElementById('loginIdentifierInput').value.trim();
       const pass = document.getElementById('loginPasswordInput').value;
       try {
@@ -1082,27 +1274,35 @@
 
     document.getElementById('customerSignupForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!fb) return alert('Firebase Auth not initialized.');
+      if (!fb) return alert('Firebase Auth initialized වී නැහැ.');
       const fullName = document.getElementById('signupFullName').value.trim();
       const email = document.getElementById('signupEmail').value.trim();
-      const phone = document.getElementById('signupLkPhoneInput').value.trim();
-      const postalCode = document.getElementById('signupPostalCode').value.trim();
-      const address = document.getElementById('signupAddress').value.trim();
+      const phone = (document.getElementById('signupLkPhoneInput')?.value || '').trim();
+      const postalCode = (document.getElementById('signupPostalCode')?.value || '').trim();
+      const address = (document.getElementById('signupAddress')?.value || '').trim();
       const pass = document.getElementById('signupPassword').value;
 
       const normalizedPhone = normalizeLkPhone(phone);
       if (!state.waOtpChallengeId || state.waOtpPhone !== normalizedPhone) {
         await sendWhatsappSignupOtp(phone);
-        return alert('Please verify the 6-digit WhatsApp OTP sent to your number first.');
+        return alert('කරුණාකර WhatsApp වෙත යැවූ ඉලක්කම් 6 OTP code එක පළමුව තහවුරු කරන්න.');
       }
       if (!state.waOtpVerified && !(await verifyWhatsappSignupOtp())) {
-        return alert('Invalid or expired WhatsApp OTP. Please verify before signing up.');
+        return alert('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත. කරුණාකර නැවත පරීක්ෂා කරන්න.');
       }
 
       try {
         const cred = await fb.auth.createUserWithEmailAndPassword(email, pass);
         await fb.db.collection('customers').doc(cred.user.uid).set({
-          fullName, email, phone, whatsappPhone: normalizedPhone, whatsappVerified: true, postalCode, address, role: 'customer',
+          uid: cred.user.uid,
+          fullName,
+          email,
+          phone,
+          whatsappPhone: normalizedPhone,
+          whatsappVerified: true,
+          postalCode,
+          address,
+          role: evaluateOwnerRole(cred.user) ? 'owner' : 'customer',
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         state.waOtpChallengeId = '';
@@ -1113,7 +1313,29 @@
       }
     });
 
-    const signOutHandler = async () => { if (fb) await fb.auth.signOut(); closeModal('authModal'); };
+    // Customer profile save form (supports profileSaveForm, editProfileForm, saveProfileBtn)
+    const handleProfileSave = async (e) => {
+      e.preventDefault();
+      try {
+        await saveCustomerProfile({
+          fullName: (document.getElementById('profileFullNameInput')?.value || '').trim(),
+          phone: (document.getElementById('profilePhoneInput')?.value || '').trim(),
+          postalCode: (document.getElementById('profilePostalCodeInput')?.value || '').trim(),
+          address: (document.getElementById('profileAddressInput')?.value || '').trim()
+        });
+        alert('Profile details save වුණා!');
+      } catch (err) {
+        alert('Profile save error: ' + (err && err.message ? err.message : err));
+      }
+    };
+    document.getElementById('profileSaveForm')?.addEventListener('submit', handleProfileSave);
+    document.getElementById('editProfileForm')?.addEventListener('submit', handleProfileSave);
+    document.getElementById('saveProfileBtn')?.addEventListener('click', handleProfileSave);
+
+    const signOutHandler = async () => {
+      if (fb) await fb.auth.signOut();
+      closeModal('authModal');
+    };
     document.getElementById('customerSignOutBtn')?.addEventListener('click', signOutHandler);
     document.getElementById('profilePageLogoutBtn')?.addEventListener('click', signOutHandler);
     document.getElementById('adminSignOutBtn')?.addEventListener('click', signOutHandler);
@@ -1125,7 +1347,14 @@
       const priceLkr = Number(document.getElementById('newFramePrice').value) || 0;
       const finish = document.getElementById('newFrameFinish').value.trim();
       const imgUrl = document.getElementById('newFrameImage').value.trim();
-      const item = { id: 'frame-' + Date.now(), name, size, priceLkr, finish: finish || 'Matte', image: state.newFrameDataUrl || imgUrl || 'assets/images/portfolio-portrait.jpg' };
+      const item = {
+        id: 'frame-' + Date.now(),
+        name,
+        size,
+        priceLkr,
+        finish: finish || 'Matte',
+        image: state.newFrameDataUrl || imgUrl || 'assets/images/portfolio-portrait.jpg'
+      };
       await upsertCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, item);
       state.newFrameDataUrl = null;
       e.target.reset();
@@ -1143,8 +1372,17 @@
       const specs = document.getElementById('newGearSpecs').value.trim();
       const imgUrl = document.getElementById('newGearImage').value.trim();
       const item = {
-        id: 'gear-' + Date.now(), name, category, categoryLabel: category, brand, buyPrice, rentPricePerDay,
-        canBuy: buyPrice > 0, canRent: rentPricePerDay > 0, specs, image: state.newGearDataUrl || imgUrl || 'assets/images/gear-camera.jpg'
+        id: 'gear-' + Date.now(),
+        name,
+        category,
+        categoryLabel: category,
+        brand,
+        buyPrice,
+        rentPricePerDay,
+        canBuy: buyPrice > 0,
+        canRent: rentPricePerDay > 0,
+        specs,
+        image: state.newGearDataUrl || imgUrl || 'assets/images/gear-camera.jpg'
       };
       await upsertCatalogItem('catalogGear', STORAGE_KEYS.customGear, item);
       state.newGearDataUrl = null;
