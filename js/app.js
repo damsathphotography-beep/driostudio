@@ -54,7 +54,11 @@
     newPhotoDataUrl: null,
     newGearDataUrl: null,
     newFrameDataUrl: null,
-    selectedShootPackage: ''
+    selectedShootPackage: '',
+    cloudGallery: [],
+    cloudGear: [],
+    cloudFrames: [],
+    catalogUnsubscribes: []
   };
 
   function escapeHtml(value) {
@@ -136,31 +140,129 @@
     }
   }
 
+  function mergeCloudAndBase(cloudList, baseList, localCustomKey, removedKey, overrideKey) {
+    const removed = new Set(loadJson(removedKey, []));
+    const overrides = getOverrides(overrideKey);
+    const map = new Map();
+
+    if (Array.isArray(cloudList) && cloudList.length) {
+      cloudList.forEach((it) => {
+        if (it && it.id && !it.deleted && !removed.has(it.id)) {
+          map.set(it.id, { ...it, ...(overrides[it.id] || {}) });
+        }
+      });
+    } else {
+      const custom = loadJson(localCustomKey, []);
+      (Array.isArray(custom) ? custom : []).forEach((it) => {
+        if (it && it.id && !removed.has(it.id)) {
+          map.set(it.id, { ...it, ...(overrides[it.id] || {}) });
+        }
+      });
+    }
+
+    (Array.isArray(baseList) ? baseList : []).forEach((it) => {
+      if (it && it.id && !removed.has(it.id) && !map.has(it.id)) {
+        map.set(it.id, { ...it, ...(overrides[it.id] || {}) });
+      }
+    });
+    return Array.from(map.values());
+  }
+
   function getGalleryItems() {
-    return mergeItemsWithOverrides(
+    return mergeCloudAndBase(
+      state.cloudGallery,
       window.DRIO_PORTFOLIO,
-      loadJson(STORAGE_KEYS.customGallery, []),
+      STORAGE_KEYS.customGallery,
       'drio_removed_gallery_v1',
       'drio_override_gallery_v1'
     );
   }
 
   function getGearItems() {
-    return mergeItemsWithOverrides(
+    return mergeCloudAndBase(
+      state.cloudGear,
       window.DRIO_PRODUCTS,
-      loadJson(STORAGE_KEYS.customGear, []),
+      STORAGE_KEYS.customGear,
       'drio_removed_gear_v1',
       'drio_override_gear_v1'
     );
   }
 
   function getFrameItems() {
-    return mergeItemsWithOverrides(
+    return mergeCloudAndBase(
+      state.cloudFrames,
       window.DRIO_FRAMES,
-      loadJson(STORAGE_KEYS.customFrames, []),
+      STORAGE_KEYS.customFrames,
       'drio_removed_frames_v1',
       'drio_override_frames_v1'
     );
+  }
+
+  async function upsertCatalogItem(collectionName, localCustomKey, item) {
+    const list = loadJson(localCustomKey, []);
+    const idx = list.findIndex((x) => x.id === item.id);
+    if (idx >= 0) list[idx] = { ...list[idx], ...item };
+    else list.unshift(item);
+    saveJson(localCustomKey, list);
+
+    if (fb && state.currentUser && state.isOwner) {
+      await fb.db.collection(collectionName).doc(item.id).set(
+        {
+          ...item,
+          deleted: false,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+  }
+
+  async function removeCatalogItem(collectionName, localCustomKey, removedKey, id) {
+    const custom = loadJson(localCustomKey, []).filter((x) => x.id !== id);
+    saveJson(localCustomKey, custom);
+    const rem = loadJson(removedKey, []);
+    if (!rem.includes(id)) rem.push(id);
+    saveJson(removedKey, rem);
+
+    if (fb && state.currentUser && state.isOwner) {
+      await fb.db.collection(collectionName).doc(id).set(
+        {
+          id,
+          deleted: true,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+  }
+
+  function subscribeLiveCatalog() {
+    if (Array.isArray(state.catalogUnsubscribes)) {
+      state.catalogUnsubscribes.forEach((u) => {
+        if (typeof u === 'function') u();
+      });
+    }
+    state.catalogUnsubscribes = [];
+    if (!fb || !fb.db) return;
+
+    const bindCol = (colName, stateKey, onRender) => {
+      const unsub = fb.db.collection(colName).onSnapshot(
+        (snap) => {
+          state[stateKey] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          onRender();
+          if (state.isOwner) renderAdminLists();
+        },
+        () => {}
+      );
+      state.catalogUnsubscribes.push(unsub);
+    };
+
+    bindCol('catalogFrames', 'cloudFrames', renderFramesGrid);
+    bindCol('catalogGear', 'cloudGear', () => {
+      renderBuyGrid();
+      renderRentGrid();
+    });
+    bindCol('catalogGallery', 'cloudGallery', renderPortfolio);
   }
 
   function getWebhookUrl() {
@@ -185,11 +287,38 @@
     });
   }
 
+  function buildOrderSummaryText(orderId, orderDoc) {
+    const shortId = String(orderId || '').slice(0, 8);
+    const lines = [
+      'DRIO Studio - New Order #' + shortId,
+      'Customer: ' + (orderDoc.customerName || 'N/A'),
+      'Phone: ' + (orderDoc.customerPhone || 'N/A'),
+      'Email: ' + (orderDoc.customerEmail || 'N/A'),
+      'Fulfillment: ' + (orderDoc.fulfillment || 'Pickup')
+    ];
+    if (orderDoc.address) lines.push('Address: ' + orderDoc.address + (orderDoc.postalCode ? ' (' + orderDoc.postalCode + ')' : ''));
+    if (orderDoc.nic) lines.push('NIC: ' + orderDoc.nic);
+    const items = Array.isArray(orderDoc.items) ? orderDoc.items : [];
+    if (items.length) {
+      lines.push('Items: ' + items.map((i) => (i.name || 'Item') + ' x' + (i.qty || 1)).join(', '));
+    }
+    lines.push('Total: ' + formatLkr(orderDoc.totalLkr));
+    if (orderDoc.framePhotoDataUrl) lines.push('Customer Photo: Attached');
+    if (orderDoc.notes) lines.push('Notes: ' + orderDoc.notes);
+    return lines.join('\n');
+  }
+
+  function getWhatsappRelayUrl() {
+    return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || '';
+  }
+
   async function notifyOwnerViaWebhook(orderId, orderDoc) {
     const url = getWebhookUrl();
-    if (!url) return;
+    const relayUrl = getWhatsappRelayUrl();
+    const summaryText = buildOrderSummaryText(orderId, orderDoc);
     const payload = {
       event: 'NEW_ORDER',
+      channel: 'whatsapp_silent',
       orderId,
       customerUid: orderDoc.customerUid || '',
       customerName: orderDoc.customerName || '',
@@ -204,20 +333,27 @@
       items: orderDoc.items || [],
       hasFramePhoto: Boolean(orderDoc.framePhotoDataUrl),
       framePhotoDataUrl: orderDoc.framePhotoDataUrl || '',
-      notes: orderDoc.notes || ''
+      notes: orderDoc.notes || '',
+      whatsappText: summaryText
     };
-    const isAppsScript = /script\.google\.com/i.test(url);
-    try {
-      await fetch(url, {
-        method: 'POST',
-        mode: isAppsScript ? 'no-cors' : 'cors',
-        headers: {
-          'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json'
-        },
-        body: JSON.stringify(payload),
-        keepalive: true
-      });
-    } catch (_) {}
+
+    const targets = [url, relayUrl].filter((u, idx, arr) => u && arr.indexOf(u) === idx);
+    await Promise.all(
+      targets.map(async (targetUrl) => {
+        const isAppsScript = /script\.google\.com/i.test(targetUrl);
+        try {
+          await fetch(targetUrl, {
+            method: 'POST',
+            mode: isAppsScript ? 'no-cors' : 'cors',
+            headers: {
+              'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json'
+            },
+            body: JSON.stringify(payload),
+            keepalive: true
+          });
+        } catch (_) {}
+      })
+    );
   }
 
   // Navigation
@@ -1105,7 +1241,9 @@
         if (title === null) return;
         const category = prompt('Category:', item.category || 'Weddings');
         if (category === null) return;
-        saveItemEdit(STORAGE_KEYS.customGallery, 'drio_override_gallery_v1', item.id, { title: title.trim(), category: category.trim() });
+        const patchG = { title: title.trim(), category: category.trim() };
+        saveItemEdit(STORAGE_KEYS.customGallery, 'drio_override_gallery_v1', item.id, patchG);
+        upsertCatalogItem('catalogGallery', STORAGE_KEYS.customGallery, { ...item, ...patchG }).catch(() => {});
         renderPortfolio();
         renderAdminLists();
         return;
@@ -1121,13 +1259,15 @@
         if (Number.isNaN(buyPrice)) return;
         const rentPricePerDay = Number(prompt('Rent Price / Day (LKR):', String(item.rentPricePerDay || 0)));
         if (Number.isNaN(rentPricePerDay)) return;
-        saveItemEdit(STORAGE_KEYS.customGear, 'drio_override_gear_v1', item.id, {
+        const patchGear = {
           name: name.trim(),
           buyPrice,
           rentPricePerDay,
           canBuy: buyPrice > 0,
           canRent: rentPricePerDay > 0
-        });
+        };
+        saveItemEdit(STORAGE_KEYS.customGear, 'drio_override_gear_v1', item.id, patchGear);
+        upsertCatalogItem('catalogGear', STORAGE_KEYS.customGear, { ...item, ...patchGear }).catch(() => {});
         renderBuyGrid();
         renderRentGrid();
         renderAdminLists();
@@ -1146,12 +1286,14 @@
         if (Number.isNaN(priceLkr)) return;
         const finish = prompt('Finish Material:', item.finish || '');
         if (finish === null) return;
-        saveItemEdit(STORAGE_KEYS.customFrames, 'drio_override_frames_v1', item.id, {
+        const patchFrame = {
           name: name.trim(),
           size: size.trim(),
           priceLkr,
           finish: finish.trim()
-        });
+        };
+        saveItemEdit(STORAGE_KEYS.customFrames, 'drio_override_frames_v1', item.id, patchFrame);
+        upsertCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, { ...item, ...patchFrame }).catch(() => {});
         renderFramesGrid();
         renderAdminLists();
         return;
@@ -1181,53 +1323,115 @@
           finish: finish || 'Matte',
           image: state.newFrameDataUrl || urlVal || 'assets/placeholder-frame.jpg'
         };
-        const list = loadJson(STORAGE_KEYS.customFrames, []);
-        list.unshift(newItem);
-        saveJson(STORAGE_KEYS.customFrames, list);
-        state.newFrameDataUrl = null;
-        renderFramesGrid();
-        renderAdminLists();
-        alert('Frame added!');
+        upsertCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, newItem)
+          .then(() => {
+            state.newFrameDataUrl = null;
+            renderFramesGrid();
+            renderAdminLists();
+            alert(state.isOwner ? 'Frame added & live for customers!' : 'Frame added locally (sign in as Owner for live sync).');
+          })
+          .catch((err) => alert('Save error: ' + (err.message || err)));
+        return;
+      }
+
+      // Universal Add Gear (Buy / Rent) button handler
+      const addGearBtn = e.target.closest('#addGearBtn, button[data-add-gear-submit]');
+      const isAddGearTextBtn = !addGearBtn && e.target.closest('button') && /^\s*add gear\s*$/i.test(e.target.closest('button').textContent || '');
+      if (addGearBtn || isAddGearTextBtn) {
+        const btn = addGearBtn || e.target.closest('button');
+        const box = btn.closest('.card, form, section, div') || document;
+        const inputs = Array.from(box.querySelectorAll('input[type="text"], input[type="number"], input:not([type])'));
+        const urlInput = box.querySelector('input[type="url"], input[placeholder*="URL" i]');
+        const textInputs = inputs.filter((inp) => inp !== urlInput);
+        const name = (document.getElementById('newGearName')?.value || textInputs[0]?.value || '').trim();
+        const brand = (document.getElementById('newGearBrand')?.value || textInputs[1]?.value || 'DRIO').trim();
+        const buyPrice = Number(String(document.getElementById('newGearBuyPrice')?.value || textInputs[2]?.value || '0').replace(/[^0-9.]/g, '')) || 0;
+        const rentPricePerDay = Number(String(document.getElementById('newGearRentPrice')?.value || textInputs[3]?.value || '0').replace(/[^0-9.]/g, '')) || 0;
+        const specs = (document.getElementById('newGearSpecs')?.value || textInputs[4]?.value || '').trim();
+        const urlVal = (document.getElementById('newGearImageUrl')?.value || urlInput?.value || '').trim();
+        if (!name) return alert('Please enter a gear item name.');
+        const newGear = {
+          id: 'gear-' + Date.now(),
+          name,
+          brand,
+          category: 'cameras',
+          categoryLabel: 'Gear',
+          buyPrice,
+          rentPricePerDay,
+          canBuy: buyPrice > 0,
+          canRent: rentPricePerDay > 0,
+          specs,
+          image: state.newGearDataUrl || urlVal || 'assets/placeholder-gear.jpg'
+        };
+        upsertCatalogItem('catalogGear', STORAGE_KEYS.customGear, newGear)
+          .then(() => {
+            state.newGearDataUrl = null;
+            renderBuyGrid();
+            renderRentGrid();
+            renderAdminLists();
+            alert(state.isOwner ? 'Gear added & live for customers!' : 'Gear added locally (sign in as Owner for live sync).');
+          })
+          .catch((err) => alert('Save error: ' + (err.message || err)));
+        return;
+      }
+
+      // Universal Add Gallery button handler
+      const addGalleryBtn = e.target.closest('#addGalleryBtn, button[data-add-gallery-submit]');
+      const isAddGalleryTextBtn = !addGalleryBtn && e.target.closest('button') && /^\s*(add photo|add gallery)\s*$/i.test(e.target.closest('button').textContent || '');
+      if (addGalleryBtn || isAddGalleryTextBtn) {
+        const btn = addGalleryBtn || e.target.closest('button');
+        const box = btn.closest('.card, form, section, div') || document;
+        const inputs = Array.from(box.querySelectorAll('input[type="text"], input:not([type])'));
+        const urlInput = box.querySelector('input[type="url"], input[placeholder*="URL" i]');
+        const textInputs = inputs.filter((inp) => inp !== urlInput);
+        const title = (document.getElementById('newPhotoTitle')?.value || textInputs[0]?.value || '').trim();
+        const category = (document.getElementById('newPhotoCategory')?.value || textInputs[1]?.value || 'Weddings').trim();
+        const location = (document.getElementById('newPhotoLocation')?.value || textInputs[2]?.value || 'Sri Lanka').trim();
+        const urlVal = (document.getElementById('newPhotoImageUrl')?.value || urlInput?.value || '').trim();
+        if (!title) return alert('Please enter a photo title.');
+        const newPhoto = {
+          id: 'shot-' + Date.now(),
+          title,
+          category,
+          location,
+          camera: 'DRIO Studio',
+          image: state.newPhotoDataUrl || urlVal || 'assets/placeholder-shot.jpg'
+        };
+        upsertCatalogItem('catalogGallery', STORAGE_KEYS.customGallery, newPhoto)
+          .then(() => {
+            state.newPhotoDataUrl = null;
+            renderPortfolio();
+            renderAdminLists();
+            alert(state.isOwner ? 'Gallery photo added & live!' : 'Photo added locally.');
+          })
+          .catch((err) => alert('Save error: ' + (err.message || err)));
         return;
       }
 
       const delGallery = e.target.closest('[data-del-gallery]');
       if (delGallery) {
         const id = delGallery.dataset.delGallery;
-        const custom = loadJson(STORAGE_KEYS.customGallery, []).filter((x) => x.id !== id);
-        saveJson(STORAGE_KEYS.customGallery, custom);
-        const rem = loadJson('drio_removed_gallery_v1', []);
-        if (!rem.includes(id)) rem.push(id);
-        saveJson('drio_removed_gallery_v1', rem);
-        renderPortfolio();
-        renderAdminLists();
+        removeCatalogItem('catalogGallery', STORAGE_KEYS.customGallery, 'drio_removed_gallery_v1', id)
+          .then(() => { renderPortfolio(); renderAdminLists(); })
+          .catch(() => {});
         return;
       }
 
       const delGear = e.target.closest('[data-del-gear]');
       if (delGear) {
         const id = delGear.dataset.delGear;
-        const custom = loadJson(STORAGE_KEYS.customGear, []).filter((x) => x.id !== id);
-        saveJson(STORAGE_KEYS.customGear, custom);
-        const rem = loadJson('drio_removed_gear_v1', []);
-        if (!rem.includes(id)) rem.push(id);
-        saveJson('drio_removed_gear_v1', rem);
-        renderBuyGrid();
-        renderRentGrid();
-        renderAdminLists();
+        removeCatalogItem('catalogGear', STORAGE_KEYS.customGear, 'drio_removed_gear_v1', id)
+          .then(() => { renderBuyGrid(); renderRentGrid(); renderAdminLists(); })
+          .catch(() => {});
         return;
       }
 
       const delFrame = e.target.closest('[data-del-frame]');
       if (delFrame) {
         const id = delFrame.dataset.delFrame;
-        const custom = loadJson(STORAGE_KEYS.customFrames, []).filter((x) => x.id !== id);
-        saveJson(STORAGE_KEYS.customFrames, custom);
-        const rem = loadJson('drio_removed_frames_v1', []);
-        if (!rem.includes(id)) rem.push(id);
-        saveJson('drio_removed_frames_v1', rem);
-        renderFramesGrid();
-        renderAdminLists();
+        removeCatalogItem('catalogFrames', STORAGE_KEYS.customFrames, 'drio_removed_frames_v1', id)
+          .then(() => { renderFramesGrid(); renderAdminLists(); })
+          .catch(() => {});
         return;
       }
 
@@ -1621,11 +1825,16 @@
       subscribeFirestoreData();
     });
 
-    // Webhook save
+    // Webhook + optional WhatsApp relay save (silent background)
     document.getElementById('saveWebhookBtn')?.addEventListener('click', () => {
-      const val = document.getElementById('webhookUrlInput').value.trim();
+      const val = document.getElementById('webhookUrlInput')?.value.trim() || '';
+      const relayVal = document.getElementById('whatsappRelayUrlInput')?.value.trim() || '';
       localStorage.setItem(STORAGE_KEYS.webhook, val);
-      document.getElementById('webhookStatusMsg').textContent = 'Saved locally.';
+      if (document.getElementById('whatsappRelayUrlInput')) {
+        localStorage.setItem('drio_wa_relay_v1', relayVal);
+      }
+      const statusEl = document.getElementById('webhookStatusMsg');
+      if (statusEl) statusEl.textContent = 'Saved locally.';
     });
   }
 
@@ -1642,6 +1851,7 @@
   renderFramesGrid();
   renderPackagesGrid();
   renderComments();
+  subscribeLiveCatalog();
   bindEvents();
 
   const initialHash = (window.location.hash || '').replace('#', '');
