@@ -1,6 +1,5 @@
 /**
  * DRIO Studio — Catalog, Portfolio, Packages & Localization Data (js/data.js)
- * Update product/frame/portfolio/package items here.
  */
 (function () {
   'use strict';
@@ -9,6 +8,8 @@
     ownerEmail: 'damsathphotography@gmail.com',
     whatsappNumber: '94775818552',
     googleSheetWebhookUrl: '',
+    whatsappRelayUrl: '',
+    whatsappOtpVerifyUrl: '',
     firebaseConfig: {
       apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
       authDomain: 'drio-studio.firebaseapp.com',
