@@ -347,6 +347,18 @@
   function ensureOtpUiBox() {
     const form = document.getElementById('customerSignupForm');
     if (!form) return null;
+    const existingInput = getOtpInputEl();
+    if (existingInput) {
+      const parent = existingInput.parentElement || form;
+      if (!document.getElementById('waOtpStatusMsg')) {
+        const msg = document.createElement('small');
+        msg.id = 'waOtpStatusMsg';
+        msg.className = 'muted';
+        msg.style.cssText = 'display:block;margin-top:6px;';
+        parent.insertAdjacentElement('afterend', msg);
+      }
+      return parent;
+    }
     let box = document.getElementById('drioWaOtpBox');
     if (!box) {
       box = document.createElement('div');
@@ -1531,7 +1543,12 @@
             renderAdminLists();
             alert(state.isOwner ? 'Frame added & live for customers!' : 'Frame added locally (sign in as Owner for live sync).');
           })
-          .catch((err) => alert('Save error: ' + (err.message || err)));
+          .catch((err) => {
+            state.newFrameDataUrl = null;
+            renderFramesGrid();
+            renderAdminLists();
+            alert('Saved locally, but Firestore sync failed: ' + (err.message || err));
+          });
         return;
       }
 
@@ -1792,7 +1809,7 @@
       const pass = document.getElementById('signupPassword').value;
 
       const normalizedPhone = normalizeLkPhone(phone);
-      if (!state.waOtpCode || state.waOtpPhone !== normalizedPhone) {
+      if (!state.waOtpChallengeId || state.waOtpPhone !== normalizedPhone) {
         const sent = await sendWhatsappSignupOtp(phone);
         if (!sent) return;
         return alert('Please verify the 6-digit WhatsApp OTP sent to your number first.');
@@ -1856,21 +1873,51 @@
       openBagDrawer();
     });
 
+    async function readPhotoWithFallback(file) {
+      try {
+        return await compressImage(file, 800, 0.72, 450000);
+      } catch (_) {
+        return await compressImage(file, 640, 0.58, 650000);
+      }
+    }
+
     document.getElementById('newFramePhotoFile')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       try {
-        state.newFrameDataUrl = await compressImage(file, 800, 0.72, 450000);
-      } catch (_) {}
+        state.newFrameDataUrl = await readPhotoWithFallback(file);
+        alert('Frame photo ready!');
+      } catch (err) {
+        alert('Could not process frame photo: ' + (err.message || err));
+      }
     });
     document.querySelectorAll('#adminTabPrints input[type="file"]').forEach((inp) => {
+      if (inp.id === 'newFramePhotoFile') return;
       inp.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         try {
-          state.newFrameDataUrl = await compressImage(file, 800, 0.72, 450000);
+          state.newFrameDataUrl = await readPhotoWithFallback(file);
         } catch (_) {}
       });
+    });
+    document.getElementById('newGearPhotoFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        state.newGearDataUrl = await readPhotoWithFallback(file);
+      } catch (err) {
+        alert('Could not process gear photo: ' + (err.message || err));
+      }
+    });
+    document.getElementById('newPhotoFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        state.newPhotoDataUrl = await readPhotoWithFallback(file);
+      } catch (err) {
+        alert('Could not process gallery photo: ' + (err.message || err));
+      }
     });
     // Frame photo upload
     document.getElementById('frameOrderPhotoFile')?.addEventListener('change', async (e) => {
