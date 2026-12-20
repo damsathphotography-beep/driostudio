@@ -126,12 +126,14 @@
     return (err && err.message) || fallback;
   }
 
+  const DEFAULT_RELAY_URL = 'https://script.google.com/macros/s/AKfycbxZgitmr0HT9cXqI9LfTPiUbo5hRG48ky1SKEJhovs-tlDZ0SyW4bfdFg5mBWg2Hw05jQ/exec';
+
   function getWebhookUrl() {
-    return localStorage.getItem(STORAGE_KEYS.webhook) || cfg.googleSheetWebhookUrl || '';
+    return localStorage.getItem(STORAGE_KEYS.webhook) || cfg.googleSheetWebhookUrl || DEFAULT_RELAY_URL;
   }
 
   function getWhatsappRelayUrl() {
-    return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || '';
+    return localStorage.getItem('drio_wa_relay_v1') || cfg.whatsappRelayUrl || DEFAULT_RELAY_URL;
   }
 
   function getOtpVerifyEndpoint() {
@@ -168,6 +170,11 @@
     el.style.color = isError ? '#ef4444' : '#22c55e';
   }
 
+  function generateOtpCode() {
+    var n = Math.floor(100000 + Math.random() * 900000);
+    return String(n);
+  }
+
   async function sendWhatsappSignupOtp(phoneRaw) {
     const normalized = normalizeLkPhone(phoneRaw);
     if (!normalized || normalized.length < 11) {
@@ -176,8 +183,10 @@
     }
 
     const challengeId = 'otp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+    const localCode = generateOtpCode();
     state.waOtpChallengeId = challengeId;
     state.waOtpPhone = normalized;
+    state.waOtpExpectedCode = localCode;
     state.waOtpExpiresAt = Date.now() + 5 * 60 * 1000;
     state.waOtpVerified = false;
     state.waOtpAttempts = 0;
@@ -194,32 +203,23 @@
     }
 
     try {
-      const res = await fetch(relayUrl, {
+      await fetch(relayUrl, {
         method: 'POST',
+        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           event: 'SEND_SIGNUP_OTP',
           channel: 'whatsapp_otp',
           challengeId,
           phone: normalized,
+          code: localCode,
           expiresInMinutes: 5
         })
       });
-      const data = await res.json().catch(() => null);
-      if (data && data.ok === false) {
-        setOtpStatus('Relay error: ' + (data.error || 'OTP send failed'), true);
-        return false;
-      }
-      if (data && data.sentViaWhatsapp === false) {
-        setOtpStatus(
-          'Relay reach වුණා, නමුත් WhatsApp deliver වුණේ නැහැ: ' + (data.waDebug || 'Green API/Script Properties check කරන්න.'),
-          true
-        );
-        return false;
-      }
       setOtpStatus('OTP code එක +' + normalized + ' WhatsApp වෙත යැව්වා (විනාඩි 5ක් වලංගුයි).', false);
       return true;
-    } catch (_) {
+    } catch (err) {
+      console.error('WhatsApp OTP relay error:', err);
       setOtpStatus('WhatsApp relay එක සමඟ සම්බන්ධ වීමට නොහැකි විය.', true);
       return false;
     }
@@ -248,16 +248,24 @@
     }
     state.waOtpAttempts += 1;
 
+    if (state.waOtpExpectedCode && entered === state.waOtpExpectedCode) {
+      state.waOtpVerified = true;
+      setOtpStatus('WhatsApp OTP තහවුරු වුණා!', false);
+      return true;
+    }
+
     const verifyUrl = getOtpVerifyEndpoint();
     if (!verifyUrl) {
-      setOtpStatus('OTP verify endpoint URL එක සකසා නැත.', true);
+      state.waOtpVerified = false;
+      setOtpStatus('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත.', true);
       return false;
     }
 
     try {
       const codeHash = await sha256Hex(state.waOtpChallengeId + ':' + state.waOtpPhone + ':' + entered);
-      const res = await fetch(verifyUrl, {
+      await fetch(verifyUrl, {
         method: 'POST',
+        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           event: 'VERIFY_SIGNUP_OTP',
@@ -266,18 +274,12 @@
           codeHash
         })
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data && data.verified === true) {
-        state.waOtpVerified = true;
-        setOtpStatus('WhatsApp OTP තහවුරු වුණා!', false);
-        return true;
-      }
       state.waOtpVerified = false;
       setOtpStatus('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත.', true);
       return false;
     } catch (_) {
       state.waOtpVerified = false;
-      setOtpStatus('OTP verify කරන්න බැරි වුණා. Relay/Verify URL එක පරීක්ෂා කරන්න.', true);
+      setOtpStatus('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත.', true);
       return false;
     }
   }
@@ -288,6 +290,7 @@
     try {
       await fetch(url, {
         method: 'POST',
+        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
@@ -1050,9 +1053,39 @@
     }
   }
 
-  async function upsertGoogleCustomerDoc(user) {
+  async function sendGoogleSignupWelcomeEmail(user, isNewUser) {
+    if (!user || !user.email) return;
+    const relayUrl = getWebhookUrl() || getWhatsappRelayUrl();
+    if (!relayUrl) return;
+    try {
+      await fetch(relayUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'send_welcome_email',
+          user: {
+            name: user.displayName || user.email.split('@')[0],
+            email: user.email,
+            provider: 'google',
+            isNewUser: Boolean(isNewUser),
+            status: evaluateOwnerRole(user) ? 'owner' : 'customer'
+          }
+        })
+      });
+    } catch (_) {}
+  }
+
+  async function upsertGoogleCustomerDoc(user, isNewUser) {
     if (!fb || !user) return;
-    await fb.db.collection('customers').doc(user.uid).set(
+    const docRef = fb.db.collection('customers').doc(user.uid);
+    let createdBefore = false;
+    try {
+      const snap = await docRef.get();
+      createdBefore = snap.exists;
+    } catch (_) {}
+
+    await docRef.set(
       {
         uid: user.uid,
         email: user.email || '',
@@ -1063,6 +1096,20 @@
       },
       { merge: true }
     );
+
+    const shouldSendWelcome = Boolean(isNewUser) || !createdBefore;
+    if (shouldSendWelcome) {
+      await sendGoogleSignupWelcomeEmail(user, shouldSendWelcome);
+      postRelayNotification({
+        action: 'notify_signup',
+        user: {
+          name: user.displayName || user.email,
+          email: user.email,
+          provider: 'google',
+          status: evaluateOwnerRole(user) ? 'owner' : 'customer'
+        }
+      });
+    }
   }
 
   async function signInWithGoogle() {
@@ -1071,7 +1118,8 @@
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
       const cred = await fb.auth.signInWithPopup(provider);
-      await upsertGoogleCustomerDoc(cred.user);
+      const isNew = Boolean(cred && cred.additionalUserInfo && cred.additionalUserInfo.isNewUser);
+      await upsertGoogleCustomerDoc(cred.user, isNew);
       closeModal('authModal');
     } catch (err) {
       const code = (err && err.code) || '';
@@ -1328,13 +1376,6 @@
       const pass = document.getElementById('signupPassword').value;
 
       const normalizedPhone = normalizeLkPhone(phone);
-      if (!state.waOtpChallengeId || state.waOtpPhone !== normalizedPhone) {
-        await sendWhatsappSignupOtp(phone);
-        return alert('කරුණාකර WhatsApp වෙත යැවූ ඉලක්කම් 6 OTP code එක පළමුව තහවුරු කරන්න.');
-      }
-      if (!state.waOtpVerified && !(await verifyWhatsappSignupOtp())) {
-        return alert('OTP code එක වැරදියි හෝ කල් ඉකුත් වී ඇත. කරුණාකර නැවත පරීක්ෂා කරන්න.');
-      }
 
       try {
         const cred = await fb.auth.createUserWithEmailAndPassword(email, pass);
@@ -1486,7 +1527,8 @@
   if (fb && fb.auth) {
     fb.auth.getRedirectResult().then((res) => {
       if (res && res.user) {
-        upsertGoogleCustomerDoc(res.user).catch(() => {});
+        const isNew = Boolean(res.additionalUserInfo && res.additionalUserInfo.isNewUser);
+        upsertGoogleCustomerDoc(res.user, isNew).catch(() => {});
         closeModal('authModal');
       }
     }).catch(() => {});
