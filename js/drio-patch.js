@@ -182,7 +182,7 @@
   }
 
   function bindUploaders() {
-    bindDropzone('frameOrderPhotoDropzone', 'frameOrderPhotoFile', async (file) => {
+    bindDropzoneOnce('frameOrderPhotoDropzone', 'frameOrderPhotoFile', async (file) => {
       try {
         const dataUrl = await compressImage(file, 1280, 0.82);
         setFramePhotoPreview(dataUrl, file.name);
@@ -201,7 +201,7 @@
       });
     }
 
-    bindDropzone('custIdDropzone', 'custIdPhotoFile', async (file) => {
+    bindDropzoneOnce('custIdDropzone', 'custIdPhotoFile', async (file) => {
       try {
         PATCH_STATE.rentalIdDataUrl = await compressImage(file, 1024, 0.8);
         document.getElementById('custIdPhotoPreviewWrap')?.classList.remove('hidden');
@@ -217,8 +217,8 @@
     form.dataset.drioPatchBound = '1';
 
     form.addEventListener('submit', async (e) => {
-      if (e.defaultPrevented) return;
       e.preventDefault();
+      e.stopImmediatePropagation();
 
       const bag = readJsonSafe('drio_bag_v1', []);
       if (!Array.isArray(bag) || !bag.length) {
