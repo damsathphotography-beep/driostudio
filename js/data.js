@@ -8,8 +8,8 @@
     ownerEmail: 'damsathphotography@gmail.com',
     whatsappNumber: '94775818552',
     googleSheetWebhookUrl: '',
-    whatsappRelayUrl: 'https://script.google.com/macros/s/AKfycbxkRos3Lf1qR9nWco3vSuYae_yp0bpbPaW6c1x7pCuEVFUFCNR0-Vw2-eSKD2jPxukOEg/exec',
-    whatsappOtpVerifyUrl: 'https://script.google.com/macros/s/AKfycbxkRos3Lf1qR9nWco3vSuYae_yp0bpbPaW6c1x7pCuEVFUFCNR0-Vw2-eSKD2jPxukOEg/exec',
+    whatsappRelayUrl: 'https://script.google.com/macros/s/AKfycbxiF9oiZItpHaF6Mh6xa0eigFCgnt1O3R-bauosHB3XhK8Vb-sZpZ8DrpauxZePXdzMLQ/exec',
+    whatsappOtpVerifyUrl: 'https://script.google.com/macros/s/AKfycbxiF9oiZItpHaF6Mh6xa0eigFCgnt1O3R-bauosHB3XhK8Vb-sZpZ8DrpauxZePXdzMLQ/exec',
     firebaseConfig: {
       apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
       authDomain: 'drio-studio.firebaseapp.com',
