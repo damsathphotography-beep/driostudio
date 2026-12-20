@@ -69,7 +69,8 @@
   };
 
   function escapeHtml(value) {
-    return String(value ?? '')
+    const safe = value === null || value === undefined ? '' : value;
+    return String(safe)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
