@@ -105,19 +105,22 @@
   function getGalleryItems() {
     const base = Array.isArray(window.DRIO_PORTFOLIO) ? window.DRIO_PORTFOLIO : [];
     const extra = loadJson(STORAGE_KEYS.customGallery, []);
-    return [...extra, ...base];
+    const removed = new Set(loadJson('drio_removed_gallery_v1', []));
+    return [...extra, ...base].filter((i) => !removed.has(i.id));
   }
 
   function getGearItems() {
     const base = Array.isArray(window.DRIO_PRODUCTS) ? window.DRIO_PRODUCTS : [];
     const extra = loadJson(STORAGE_KEYS.customGear, []);
-    return [...extra, ...base];
+    const removed = new Set(loadJson('drio_removed_gear_v1', []));
+    return [...extra, ...base].filter((i) => !removed.has(i.id));
   }
 
   function getFrameItems() {
     const base = Array.isArray(window.DRIO_FRAMES) ? window.DRIO_FRAMES : [];
     const extra = loadJson(STORAGE_KEYS.customFrames, []);
-    return [...extra, ...base];
+    const removed = new Set(loadJson('drio_removed_frames_v1', []));
+    return [...extra, ...base].filter((i) => !removed.has(i.id));
   }
 
   function getWebhookUrl() {
@@ -819,41 +822,92 @@
       .join('');
   }
 
-  function renderAdminLists() {
-    const gList = document.getElementById('adminGalleryList');
-    if (gList) gList.innerHTML = getGalleryItems().map((i) => `<div class="manage-row"><span>${escapeHtml(i.title)}</span><small>${escapeHtml(i.category)}</small></div>`).join('');
-    const gearList = document.getElementById('adminGearList');
-    if (gearList) gearList.innerHTML = getGearItems().map((i) => `<div class="manage-row"><span>${escapeHtml(i.name)}</span><small>${formatLkr(i.buyPrice)}</small></div>`).join('');
-    const fList = document.getElementById('adminFramesList');
-    if (fList) fList.innerHTML = getFrameItems().map((i) => `<div class="manage-row"><span>${escapeHtml(i.name)}</span><small>${formatLkr(i.priceLkr)}</small></div>`).join('');
+  function getRemovedIds(key) {
+    return loadJson(key, []);
   }
 
-  // Order Chat
+  function renderAdminLists() {
+    const gList = document.getElementById('adminGalleryList');
+    if (gList) {
+      const removedG = new Set(getRemovedIds('drio_removed_gallery_v1'));
+      gList.innerHTML = getGalleryItems()
+        .filter((i) => !removedG.has(i.id))
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div><strong>${escapeHtml(i.title)}</strong> <small class="muted">(${escapeHtml(i.category || 'Shoot')})</small></div>
+          <button type="button" class="btn btn-outline btn-sm" data-del-gallery="${escapeHtml(i.id)}">Remove</button>
+        </div>`).join('') || '<p class="muted">No gallery items.</p>';
+    }
+
+    const gearList = document.getElementById('adminGearList');
+    if (gearList) {
+      const removedGear = new Set(getRemovedIds('drio_removed_gear_v1'));
+      gearList.innerHTML = getGearItems()
+        .filter((i) => !removedGear.has(i.id))
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div><strong>${escapeHtml(i.name)}</strong> <small class="muted">Buy: ${formatLkr(i.buyPrice)} | Rent: ${formatLkr(i.rentPricePerDay)}/d</small></div>
+          <button type="button" class="btn btn-outline btn-sm" data-del-gear="${escapeHtml(i.id)}">Remove</button>
+        </div>`).join('') || '<p class="muted">No gear items.</p>';
+    }
+
+    const fList = document.getElementById('adminFramesList');
+    if (fList) {
+      const removedFrames = new Set(getRemovedIds('drio_removed_frames_v1'));
+      fList.innerHTML = getFrameItems()
+        .filter((i) => !removedFrames.has(i.id))
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div><strong>${escapeHtml(i.name)}</strong> <small class="muted">${escapeHtml(i.size || '')} • ${formatLkr(i.priceLkr)}</small></div>
+          <button type="button" class="btn btn-outline btn-sm" data-del-frame="${escapeHtml(i.id)}">Remove</button>
+        </div>`).join('') || '<p class="muted">No frames.</p>';
+    }
+  }
+
+  // Order Chat (Real-time Firestore listener with error handling)
   function openOrderChat(orderId) {
     if (!fb || !state.currentUser) {
+      alert('Please sign in first to chat.');
       openModal('authModal');
       return;
     }
     state.activeChatOrderId = orderId;
-    document.getElementById('orderChatTitle').textContent = 'Order #' + orderId.slice(0, 8);
+    const titleEl = document.getElementById('orderChatTitle');
+    if (titleEl) titleEl.textContent = 'Order #' + orderId.slice(0, 8);
     if (typeof state.chatUnsubscribe === 'function') state.chatUnsubscribe();
     const box = document.getElementById('orderChatMessages');
+    if (box) box.innerHTML = '<p class="muted" style="text-align:center;">Loading messages...</p>';
+    openModal('orderChatModal');
+
     state.chatUnsubscribe = fb.db
       .collection('orderChats')
       .doc(orderId)
       .collection('messages')
       .orderBy('createdAt', 'asc')
       .limit(100)
-      .onSnapshot((snap) => {
-        box.innerHTML = snap.docs
-          .map((d) => {
-            const m = d.data();
-            return `<div class="chat-msg"><strong>${escapeHtml(m.senderEmail || 'User')}:</strong> ${escapeHtml(m.text || '')}</div>`;
-          })
-          .join('');
-        box.scrollTop = box.scrollHeight;
-      });
-    openModal('orderChatModal');
+      .onSnapshot(
+        (snap) => {
+          if (!box) return;
+          if (snap.empty) {
+            box.innerHTML = '<p class="muted" style="text-align:center;">No messages yet. Say hi to start chatting!</p>';
+            return;
+          }
+          box.innerHTML = snap.docs
+            .map((d) => {
+              const m = d.data();
+              const isMe = m.senderUid === state.currentUser.uid;
+              const roleLabel = m.senderRole === 'owner' ? 'Studio Owner' : (m.senderEmail || 'Customer');
+              return `<div class="chat-msg" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:${isMe ? 'rgba(59,130,246,0.14)' : 'rgba(148,163,184,0.14)'};text-align:${isMe ? 'right' : 'left'};">
+                <small style="opacity:0.75;display:block;"><strong>${escapeHtml(roleLabel)}</strong></small>
+                <div>${escapeHtml(m.text || '')}</div>
+              </div>`;
+            })
+            .join('');
+          box.scrollTop = box.scrollHeight;
+        },
+        (err) => {
+          if (box) {
+            box.innerHTML = `<p style="color:#ef4444;text-align:center;">Chat load failed: ${escapeHtml(err.message || err)}</p>`;
+          }
+        }
+      );
   }
 
   // Event Binding
@@ -996,6 +1050,46 @@
       const custStatusBtn = e.target.closest('[data-cust-status]');
       if (custStatusBtn && fb && state.isOwner) {
         fb.db.collection('customers').doc(custStatusBtn.dataset.custStatus).set({ status: custStatusBtn.dataset.val }, { merge: true });
+        return;
+      }
+
+      const delGallery = e.target.closest('[data-del-gallery]');
+      if (delGallery) {
+        const id = delGallery.dataset.delGallery;
+        const custom = loadJson(STORAGE_KEYS.customGallery, []).filter((x) => x.id !== id);
+        saveJson(STORAGE_KEYS.customGallery, custom);
+        const rem = loadJson('drio_removed_gallery_v1', []);
+        if (!rem.includes(id)) rem.push(id);
+        saveJson('drio_removed_gallery_v1', rem);
+        renderPortfolio();
+        renderAdminLists();
+        return;
+      }
+
+      const delGear = e.target.closest('[data-del-gear]');
+      if (delGear) {
+        const id = delGear.dataset.delGear;
+        const custom = loadJson(STORAGE_KEYS.customGear, []).filter((x) => x.id !== id);
+        saveJson(STORAGE_KEYS.customGear, custom);
+        const rem = loadJson('drio_removed_gear_v1', []);
+        if (!rem.includes(id)) rem.push(id);
+        saveJson('drio_removed_gear_v1', rem);
+        renderBuyGrid();
+        renderRentGrid();
+        renderAdminLists();
+        return;
+      }
+
+      const delFrame = e.target.closest('[data-del-frame]');
+      if (delFrame) {
+        const id = delFrame.dataset.delFrame;
+        const custom = loadJson(STORAGE_KEYS.customFrames, []).filter((x) => x.id !== id);
+        saveJson(STORAGE_KEYS.customFrames, custom);
+        const rem = loadJson('drio_removed_frames_v1', []);
+        if (!rem.includes(id)) rem.push(id);
+        saveJson('drio_removed_frames_v1', rem);
+        renderFramesGrid();
+        renderAdminLists();
         return;
       }
 
@@ -1275,21 +1369,27 @@
       }
     });
 
-    // Chat submit
+    // Chat submit (with error handling)
     document.getElementById('orderChatForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!fb || !state.currentUser || !state.activeChatOrderId) return;
+      if (!fb || !state.currentUser || !state.activeChatOrderId) {
+        return alert('Please sign in and open an order chat first.');
+      }
       const input = document.getElementById('orderChatInput');
-      const text = input.value.trim();
+      const text = input ? input.value.trim() : '';
       if (!text) return;
-      await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add({
-        senderUid: state.currentUser.uid,
-        senderEmail: state.currentUser.email || '',
-        senderRole: state.isOwner ? 'owner' : 'customer',
-        text,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      input.value = '';
+      try {
+        await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add({
+          senderUid: state.currentUser.uid,
+          senderEmail: state.currentUser.email || '',
+          senderRole: state.isOwner ? 'owner' : 'customer',
+          text,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        input.value = '';
+      } catch (err) {
+        alert('Message send failed: ' + (err.message || err));
+      }
     });
 
     // Copy buttons
