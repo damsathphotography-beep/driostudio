@@ -1,8 +1,8 @@
 /**
  * DRIO Studio — Complete Client Application (js/app.js)
  * Features:
- * - WhatsApp OTP Sign-up & Verification (with clean backend endpoint support + clear status)
- * - Email/Password Login & Google Sign-In (fixed error messages + Owner detection)
+ * - WhatsApp OTP Sign-up & Verification (Green API / Apps Script relay + clear delivery status)
+ * - Email/Password Login & Google Sign-In (select_account + redirect fallback + Owner detection)
  * - Customer Profile Save (Firestore customers/{uid} + local fallback)
  * - Full Owner Control Panel (Add/Edit/Remove Frames, Gear, Gallery + Orders + Customers + Webhook)
  * - Live Chat (per order or general studio support)
@@ -70,11 +70,11 @@
 
   function escapeHtml(value) {
     return String(value ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"')
+      .replace(/'/g, ''');
   }
 
   function formatLkr(amount) {
@@ -118,6 +118,9 @@
     }
     if (code === 'auth/weak-password') {
       return 'Password එක අවම වශයෙන් අකුරු 6ක් විය යුතුය.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'මෙම domain එක Firebase Authorized Domains වල නැහැ. Firebase Console → Auth → Settings → Authorized domains වල add කරන්න.';
     }
     return (err && err.message) || fallback;
   }
@@ -189,21 +192,30 @@
       return false;
     }
 
-    const isAppsScript = /script\.google\.com/i.test(relayUrl);
     try {
-      await fetch(relayUrl, {
+      const res = await fetch(relayUrl, {
         method: 'POST',
-        mode: isAppsScript ? 'no-cors' : 'cors',
-        headers: { 'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json' },
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           event: 'SEND_SIGNUP_OTP',
           channel: 'whatsapp_otp',
           challengeId,
           phone: normalized,
           expiresInMinutes: 5
-        }),
-        keepalive: true
+        })
       });
+      const data = await res.json().catch(() => null);
+      if (data && data.ok === false) {
+        setOtpStatus('Relay error: ' + (data.error || 'OTP send failed'), true);
+        return false;
+      }
+      if (data && data.sentViaWhatsapp === false) {
+        setOtpStatus(
+          'Relay reach වුණා, නමුත් WhatsApp deliver වුණේ නැහැ: ' + (data.waDebug || 'Green API/Script Properties check කරන්න.'),
+          true
+        );
+        return false;
+      }
       setOtpStatus('OTP code එක +' + normalized + ' WhatsApp වෙත යැව්වා (විනාඩි 5ක් වලංගුයි).', false);
       return true;
     } catch (_) {
@@ -245,7 +257,7 @@
       const codeHash = await sha256Hex(state.waOtpChallengeId + ':' + state.waOtpPhone + ':' + entered);
       const res = await fetch(verifyUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           event: 'VERIFY_SIGNUP_OTP',
           challengeId: state.waOtpChallengeId,
@@ -267,6 +279,18 @@
       setOtpStatus('OTP verify කරන්න බැරි වුණා. Relay/Verify URL එක පරීක්ෂා කරන්න.', true);
       return false;
     }
+  }
+
+  async function postRelayNotification(payload) {
+    const url = getWebhookUrl() || getWhatsappRelayUrl();
+    if (!url) return;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+    } catch (_) {}
   }
 
   function getOverrides(key) {
@@ -1025,23 +1049,40 @@
     }
   }
 
+  async function upsertGoogleCustomerDoc(user) {
+    if (!fb || !user) return;
+    await fb.db.collection('customers').doc(user.uid).set(
+      {
+        uid: user.uid,
+        email: user.email || '',
+        fullName: user.displayName || '',
+        provider: 'google',
+        role: evaluateOwnerRole(user) ? 'owner' : 'customer',
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+  }
+
   async function signInWithGoogle() {
     if (!fb || !firebase.auth.GoogleAuthProvider) return alert('Google Sign-In available නැහැ.');
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
     try {
-      const provider = new firebase.auth.GoogleAuthProvider();
       const cred = await fb.auth.signInWithPopup(provider);
-      await fb.db.collection('customers').doc(cred.user.uid).set(
-        {
-          uid: cred.user.uid,
-          email: cred.user.email || '',
-          fullName: cred.user.displayName || '',
-          role: evaluateOwnerRole(cred.user) ? 'owner' : 'customer',
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        },
-        { merge: true }
-      );
+      await upsertGoogleCustomerDoc(cred.user);
       closeModal('authModal');
     } catch (err) {
+      const code = (err && err.code) || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+        try {
+          await fb.auth.signInWithRedirect(provider);
+          return;
+        } catch (redirErr) {
+          alert(formatAuthError(redirErr, 'Google Sign-In redirect failed.'));
+          return;
+        }
+      }
       alert(formatAuthError(err, 'Google Sign-In failed.'));
     }
   }
@@ -1053,7 +1094,10 @@
         e.preventDefault();
         return navigateTo(navLink.dataset.navPage);
       }
-      if (e.target.closest('#googleSignInBtn, [data-google-signin]')) return signInWithGoogle();
+      if (e.target.closest('#googleSignInBtn, [data-google-signin], .google-signin-btn')) {
+        e.preventDefault();
+        return signInWithGoogle();
+      }
 
       const themeBtn = e.target.closest('[data-theme-choice]');
       if (themeBtn) return applyTheme(themeBtn.dataset.themeChoice);
@@ -1293,6 +1337,7 @@
 
       try {
         const cred = await fb.auth.createUserWithEmailAndPassword(email, pass);
+        const role = evaluateOwnerRole(cred.user) ? 'owner' : 'customer';
         await fb.db.collection('customers').doc(cred.user.uid).set({
           uid: cred.user.uid,
           fullName,
@@ -1302,8 +1347,12 @@
           whatsappVerified: true,
           postalCode,
           address,
-          role: evaluateOwnerRole(cred.user) ? 'owner' : 'customer',
+          role,
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        postRelayNotification({
+          action: 'notify_signup',
+          user: { name: fullName, email, provider: 'whatsapp_otp', whatsapp: normalizedPhone, address, postalCode, status: role }
         });
         state.waOtpChallengeId = '';
         state.waOtpVerified = false;
@@ -1313,7 +1362,6 @@
       }
     });
 
-    // Customer profile save form (supports profileSaveForm, editProfileForm, saveProfileBtn)
     const handleProfileSave = async (e) => {
       e.preventDefault();
       try {
@@ -1435,6 +1483,13 @@
   if (initialHash) navigateTo(initialHash);
 
   if (fb && fb.auth) {
+    fb.auth.getRedirectResult().then((res) => {
+      if (res && res.user) {
+        upsertGoogleCustomerDoc(res.user).catch(() => {});
+        closeModal('authModal');
+      }
+    }).catch(() => {});
+
     fb.auth.onAuthStateChanged((user) => {
       state.currentUser = user || null;
       state.isOwner = evaluateOwnerRole(user);
