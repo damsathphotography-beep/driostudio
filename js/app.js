@@ -78,29 +78,7 @@
       return fallback;
     }
   }
-function formatLkr(amount) {
-    return 'LKR ' + (Number(amount) || 0).toLocaleString('en-LK');
-  }
 
-  // 👇 මෙතනට paste කරන්න
-  function buildOrderWhatsAppUrl(orderId, orderDoc) {
-    const phone = (cfg.whatsappNumber || '').replace(/\D/g, '');
-    const itemsText = (orderDoc.items || [])
-      .map((i) => `- ${i.name} x${i.qty || 1} (${formatLkr(i.priceLkr)})`)
-      .join('\n');
-    const lines = [
-      `*DRIO Studio — New Order #${orderId.slice(0, 8)}*`,
-      `Name: ${orderDoc.customerName || ''}`,
-      `Phone: ${orderDoc.customerPhone || ''}`,
-      `Fulfillment: ${orderDoc.fulfillment || 'Pickup'}`,
-      orderDoc.address ? `Address: ${orderDoc.address}` : '',
-      `Total: ${formatLkr(orderDoc.totalLkr)}`,
-      orderDoc.framePhotoDataUrl ? 'Frame Photo: Attached in Firestore order' : '',
-      itemsText ? `Items:\n${itemsText}` : ''
-    ].filter(Boolean);
-    const text = encodeURIComponent(lines.join('\n'));
-    return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
-  }
   function saveJson(key, val) {
     try {
       localStorage.setItem(key, JSON.stringify(val));
@@ -144,6 +122,58 @@ function formatLkr(amount) {
 
   function getWebhookUrl() {
     return localStorage.getItem(STORAGE_KEYS.webhook) || cfg.googleSheetWebhookUrl || '';
+  }
+
+  function fillCheckoutFromProfile(force = false) {
+    if (!state.profileData) return;
+    const map = [
+      ['custName', state.profileData.fullName],
+      ['custPhone', state.profileData.phone],
+      ['custEmail', state.profileData.email || (state.currentUser && state.currentUser.email) || ''],
+      ['custAddress', state.profileData.address],
+      ['custPostalCode', state.profileData.postalCode]
+    ];
+    map.forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (force || !el.dataset.userEdited) {
+        el.value = val || '';
+      }
+    });
+  }
+
+  async function notifyOwnerViaWebhook(orderId, orderDoc) {
+    const url = getWebhookUrl();
+    if (!url) return;
+    const payload = {
+      event: 'NEW_ORDER',
+      orderId,
+      customerUid: orderDoc.customerUid || '',
+      customerName: orderDoc.customerName || '',
+      customerPhone: orderDoc.customerPhone || '',
+      customerEmail: orderDoc.customerEmail || '',
+      fulfillment: orderDoc.fulfillment || 'Pickup',
+      address: orderDoc.address || '',
+      postalCode: orderDoc.postalCode || '',
+      nic: orderDoc.nic || '',
+      hasRental: Boolean(orderDoc.hasRental),
+      totalLkr: Number(orderDoc.totalLkr) || 0,
+      items: orderDoc.items || [],
+      hasFramePhoto: Boolean(orderDoc.framePhotoDataUrl),
+      notes: orderDoc.notes || ''
+    };
+    const isAppsScript = /script\.google\.com/i.test(url);
+    try {
+      await fetch(url, {
+        method: 'POST',
+        mode: isAppsScript ? 'no-cors' : 'cors',
+        headers: {
+          'Content-Type': isAppsScript ? 'text/plain;charset=utf-8' : 'application/json'
+        },
+        body: JSON.stringify(payload),
+        keepalive: true
+      });
+    } catch (_) {}
   }
 
   // Navigation
@@ -317,17 +347,7 @@ function formatLkr(amount) {
     const grandTotalEl = document.getElementById('bagGrandTotal');
     if (grandTotalEl) grandTotalEl.textContent = formatLkr(buySubtotal + rentSubtotal);
 
-    if (state.profileData) {
-      const setVal = (id, v) => {
-        const el = document.getElementById(id);
-        if (el && !el.value) el.value = v || '';
-      };
-      setVal('custName', state.profileData.fullName);
-      setVal('custPhone', state.profileData.phone);
-      setVal('custEmail', state.profileData.email || (state.currentUser && state.currentUser.email) || '');
-      setVal('custAddress', state.profileData.address);
-      setVal('custPostalCode', state.profileData.postalCode);
-    }
+    fillCheckoutFromProfile(false);
   }
 
   // Renderers
@@ -602,6 +622,7 @@ function formatLkr(amount) {
       .get()
       .then((doc) => {
         state.profileData = doc.exists ? doc.data() : { email: state.currentUser.email };
+        fillCheckoutFromProfile(false);
         syncAuthUI();
       })
       .catch(() => {});
@@ -660,8 +681,20 @@ function formatLkr(amount) {
     gate?.classList.add('hidden');
     content?.classList.remove('hidden');
 
-    document.getElementById('profilePageName').textContent = (state.profileData && state.profileData.fullName) || state.currentUser.email;
-    document.getElementById('profilePageMeta').textContent = `${state.currentUser.email || ''} • ${(state.profileData && state.profileData.phone) || ''}`;
+    const roleTag = state.isOwner ? 'Studio Owner' : 'Customer';
+    const nameEl = document.getElementById('profilePageName');
+    if (nameEl) {
+      nameEl.innerHTML = `${escapeHtml((state.profileData && state.profileData.fullName) || state.currentUser.email)} <span class="tag" style="margin-left:8px;vertical-align:middle;">${roleTag}</span>`;
+    }
+    const metaEl = document.getElementById('profilePageMeta');
+    if (metaEl) {
+      const phonePart = (state.profileData && state.profileData.phone) ? ` • ${state.profileData.phone}` : '';
+      metaEl.textContent = `${state.currentUser.email || ''}${phonePart}`;
+    }
+    const ownerShortcutWrap = document.getElementById('profileOwnerPanelShortcut');
+    if (ownerShortcutWrap) {
+      ownerShortcutWrap.classList.toggle('hidden', !state.isOwner);
+    }
     if (state.profileData) {
       document.getElementById('ppEditName').value = state.profileData.fullName || '';
       document.getElementById('ppEditPhone').value = state.profileData.phone || '';
@@ -689,11 +722,29 @@ function formatLkr(amount) {
     const html = filtered.length
       ? filtered
           .map(
-            (o) => `<div class="order-card">
-              <div class="order-head"><strong>#${escapeHtml(o.id.slice(0, 8))}</strong><span class="status-pill">${escapeHtml(o.status || 'Pending')}</span></div>
-              <div class="order-meta">${formatLkr(o.totalLkr)} • ${escapeHtml(o.fulfillment || 'Pickup')}</div>
-              <button type="button" class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(o.id)}">Open Chat</button>
-            </div>`
+            (o) => {
+              const itemsText = (o.items || []).map((i) => `${i.name} ×${i.qty || 1}`).join(', ');
+              const trackingHtml = o.trackingNumber ? `<div class="muted"><small>Tracking: ${escapeHtml(o.trackingNumber)}</small></div>` : '';
+              const customerLine = state.isOwner
+                ? `<div class="muted"><small>Customer: ${escapeHtml(o.customerName || o.customerEmail || 'Customer')} ${o.customerPhone ? '• ' + escapeHtml(o.customerPhone) : ''}</small></div>`
+                : '';
+              const ownerActions = state.isOwner
+                ? `<button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Confirmed">Confirm</button>
+                   <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Dispatched">Dispatch</button>
+                   <button type="button" class="btn btn-outline btn-sm" data-order-status="${escapeHtml(o.id)}" data-next-status="Delivered">Deliver</button>`
+                : '';
+              return `<div class="order-card">
+                <div class="order-head"><strong>#${escapeHtml(o.id.slice(0, 8))}</strong><span class="status-pill">${escapeHtml(o.status || 'Placed')}</span></div>
+                <div class="order-meta">${formatLkr(o.totalLkr)} • ${escapeHtml(o.fulfillment || 'Pickup')}</div>
+                ${customerLine}
+                ${itemsText ? `<div class="muted"><small>${escapeHtml(itemsText)}</small></div>` : ''}
+                ${trackingHtml}
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                  ${ownerActions}
+                  <button type="button" class="btn btn-outline btn-sm" data-open-chat="${escapeHtml(o.id)}">Open Chat</button>
+                </div>
+              </div>`;
+            }
           )
           .join('')
       : '<p class="muted">No orders in this tab.</p>';
@@ -977,6 +1028,11 @@ function formatLkr(amount) {
       renderRentGrid();
     });
     document.getElementById('tyCardQtyInput')?.addEventListener('input', renderThankYouBuilder);
+    ['custName', 'custPhone', 'custEmail', 'custAddress', 'custPostalCode'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', (e) => {
+        e.currentTarget.dataset.userEdited = '1';
+      });
+    });
 
     // Drawers & Modals
     document.getElementById('openBagBtn')?.addEventListener('click', openBagDrawer);
@@ -1190,15 +1246,13 @@ function formatLkr(amount) {
         const submitBtn = document.getElementById('submitOrderBtn');
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Placing Order...'; }
         const ref = await fb.db.collection('orders').add(orderDoc);
-
-        // 👇 මෙතනට paste කරන්න
-        const waUrl = buildOrderWhatsAppUrl(ref.id, orderDoc);
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
-
+        await notifyOwnerViaWebhook(ref.id, orderDoc);
         state.bag = [];
         state.framePhotoDataUrl = null;
-        state.bag = [];
-        state.framePhotoDataUrl = null;
+        ['custName', 'custPhone', 'custEmail', 'custAddress', 'custPostalCode'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) delete el.dataset.userEdited;
+        });
         saveBag();
         renderBagDrawer();
         closeBagDrawer();
@@ -1235,6 +1289,49 @@ function formatLkr(amount) {
         const el = document.getElementById(btn.dataset.copyTarget);
         if (el && navigator.clipboard) navigator.clipboard.writeText(el.textContent.trim()).catch(() => {});
       });
+    });
+
+    // Save Profile Details (Auth Modal & Profile Page)
+    const saveCustomerProfile = async (nameId, phoneId, emailId, addrId, postalId) => {
+      if (!fb || !state.currentUser) {
+        alert('Please sign in first.');
+        return openModal('authModal');
+      }
+      const fullName = document.getElementById(nameId)?.value.trim() || '';
+      const phone = document.getElementById(phoneId)?.value.trim() || '';
+      const email = document.getElementById(emailId)?.value.trim() || state.currentUser.email || '';
+      const address = document.getElementById(addrId)?.value.trim() || '';
+      const postalCode = document.getElementById(postalId)?.value.trim() || '';
+      try {
+        const payload = {
+          fullName,
+          phone,
+          email,
+          address,
+          postalCode,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        await fb.db.collection('customers').doc(state.currentUser.uid).set(payload, { merge: true });
+        state.profileData = { ...(state.profileData || {}), fullName, phone, email, address, postalCode };
+        syncAuthUI();
+        alert('Profile details saved!');
+      } catch (err) {
+        alert('Failed to save profile: ' + (err.message || err));
+      }
+    };
+
+    document.getElementById('editProfileForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveCustomerProfile('editProfileName', 'editProfilePhone', 'editProfileEmail', 'editProfileAddress', 'editProfilePostal');
+    });
+    document.getElementById('ppProfileForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveCustomerProfile('ppEditName', 'ppEditPhone', 'ppEditEmail', 'ppEditAddress', 'ppEditPostal');
+    });
+
+    // Refresh Orders button on profile page
+    document.getElementById('profilePageRefreshBtn')?.addEventListener('click', () => {
+      subscribeFirestoreData();
     });
 
     // Webhook save
