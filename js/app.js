@@ -102,25 +102,65 @@
     return loadJson(STORAGE_KEYS.tyConfig, base);
   }
 
+  function getOverrides(key) {
+    return loadJson(key, {});
+  }
+
+  function mergeItemsWithOverrides(baseList, customList, removedKey, overrideKey) {
+    const removed = new Set(loadJson(removedKey, []));
+    const overrides = getOverrides(overrideKey);
+    const map = new Map();
+    (Array.isArray(customList) ? customList : []).forEach((it) => {
+      if (it && it.id && !removed.has(it.id)) {
+        map.set(it.id, { ...it, ...(overrides[it.id] || {}) });
+      }
+    });
+    (Array.isArray(baseList) ? baseList : []).forEach((it) => {
+      if (it && it.id && !removed.has(it.id) && !map.has(it.id)) {
+        map.set(it.id, { ...it, ...(overrides[it.id] || {}) });
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function saveItemEdit(storageCustomKey, overrideKey, id, patch) {
+    const custom = loadJson(storageCustomKey, []);
+    const idx = custom.findIndex((x) => x.id === id);
+    if (idx >= 0) {
+      custom[idx] = { ...custom[idx], ...patch };
+      saveJson(storageCustomKey, custom);
+    } else {
+      const overrides = getOverrides(overrideKey);
+      overrides[id] = { ...(overrides[id] || {}), ...patch };
+      saveJson(overrideKey, overrides);
+    }
+  }
+
   function getGalleryItems() {
-    const base = Array.isArray(window.DRIO_PORTFOLIO) ? window.DRIO_PORTFOLIO : [];
-    const extra = loadJson(STORAGE_KEYS.customGallery, []);
-    const removed = new Set(loadJson('drio_removed_gallery_v1', []));
-    return [...extra, ...base].filter((i) => !removed.has(i.id));
+    return mergeItemsWithOverrides(
+      window.DRIO_PORTFOLIO,
+      loadJson(STORAGE_KEYS.customGallery, []),
+      'drio_removed_gallery_v1',
+      'drio_override_gallery_v1'
+    );
   }
 
   function getGearItems() {
-    const base = Array.isArray(window.DRIO_PRODUCTS) ? window.DRIO_PRODUCTS : [];
-    const extra = loadJson(STORAGE_KEYS.customGear, []);
-    const removed = new Set(loadJson('drio_removed_gear_v1', []));
-    return [...extra, ...base].filter((i) => !removed.has(i.id));
+    return mergeItemsWithOverrides(
+      window.DRIO_PRODUCTS,
+      loadJson(STORAGE_KEYS.customGear, []),
+      'drio_removed_gear_v1',
+      'drio_override_gear_v1'
+    );
   }
 
   function getFrameItems() {
-    const base = Array.isArray(window.DRIO_FRAMES) ? window.DRIO_FRAMES : [];
-    const extra = loadJson(STORAGE_KEYS.customFrames, []);
-    const removed = new Set(loadJson('drio_removed_frames_v1', []));
-    return [...extra, ...base].filter((i) => !removed.has(i.id));
+    return mergeItemsWithOverrides(
+      window.DRIO_FRAMES,
+      loadJson(STORAGE_KEYS.customFrames, []),
+      'drio_removed_frames_v1',
+      'drio_override_frames_v1'
+    );
   }
 
   function getWebhookUrl() {
@@ -829,34 +869,37 @@
   function renderAdminLists() {
     const gList = document.getElementById('adminGalleryList');
     if (gList) {
-      const removedG = new Set(getRemovedIds('drio_removed_gallery_v1'));
       gList.innerHTML = getGalleryItems()
-        .filter((i) => !removedG.has(i.id))
-        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div><strong>${escapeHtml(i.title)}</strong> <small class="muted">(${escapeHtml(i.category || 'Shoot')})</small></div>
-          <button type="button" class="btn btn-outline btn-sm" data-del-gallery="${escapeHtml(i.id)}">Remove</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-gallery="${escapeHtml(i.id)}">Edit</button>
+            <button type="button" class="btn btn-outline btn-sm" data-del-gallery="${escapeHtml(i.id)}">Remove</button>
+          </div>
         </div>`).join('') || '<p class="muted">No gallery items.</p>';
     }
 
     const gearList = document.getElementById('adminGearList');
     if (gearList) {
-      const removedGear = new Set(getRemovedIds('drio_removed_gear_v1'));
       gearList.innerHTML = getGearItems()
-        .filter((i) => !removedGear.has(i.id))
-        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div><strong>${escapeHtml(i.name)}</strong> <small class="muted">Buy: ${formatLkr(i.buyPrice)} | Rent: ${formatLkr(i.rentPricePerDay)}/d</small></div>
-          <button type="button" class="btn btn-outline btn-sm" data-del-gear="${escapeHtml(i.id)}">Remove</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-gear="${escapeHtml(i.id)}">Edit</button>
+            <button type="button" class="btn btn-outline btn-sm" data-del-gear="${escapeHtml(i.id)}">Remove</button>
+          </div>
         </div>`).join('') || '<p class="muted">No gear items.</p>';
     }
 
     const fList = document.getElementById('adminFramesList');
     if (fList) {
-      const removedFrames = new Set(getRemovedIds('drio_removed_frames_v1'));
       fList.innerHTML = getFrameItems()
-        .filter((i) => !removedFrames.has(i.id))
-        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        .map((i) => `<div class="manage-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div><strong>${escapeHtml(i.name)}</strong> <small class="muted">${escapeHtml(i.size || '')} • ${formatLkr(i.priceLkr)}</small></div>
-          <button type="button" class="btn btn-outline btn-sm" data-del-frame="${escapeHtml(i.id)}">Remove</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-frame="${escapeHtml(i.id)}">Edit</button>
+            <button type="button" class="btn btn-outline btn-sm" data-del-frame="${escapeHtml(i.id)}">Remove</button>
+          </div>
         </div>`).join('') || '<p class="muted">No frames.</p>';
     }
   }
@@ -1050,6 +1093,101 @@
       const custStatusBtn = e.target.closest('[data-cust-status]');
       if (custStatusBtn && fb && state.isOwner) {
         fb.db.collection('customers').doc(custStatusBtn.dataset.custStatus).set({ status: custStatusBtn.dataset.val }, { merge: true });
+        return;
+      }
+
+      // Edit Gallery / Gear / Frame
+      const editGallery = e.target.closest('[data-edit-gallery]');
+      if (editGallery) {
+        const item = getGalleryItems().find((x) => x.id === editGallery.dataset.editGallery);
+        if (!item) return;
+        const title = prompt('Title:', item.title || '');
+        if (title === null) return;
+        const category = prompt('Category:', item.category || 'Weddings');
+        if (category === null) return;
+        saveItemEdit(STORAGE_KEYS.customGallery, 'drio_override_gallery_v1', item.id, { title: title.trim(), category: category.trim() });
+        renderPortfolio();
+        renderAdminLists();
+        return;
+      }
+
+      const editGear = e.target.closest('[data-edit-gear]');
+      if (editGear) {
+        const item = getGearItems().find((x) => x.id === editGear.dataset.editGear);
+        if (!item) return;
+        const name = prompt('Item Name:', item.name || '');
+        if (name === null) return;
+        const buyPrice = Number(prompt('Buy Price (LKR):', String(item.buyPrice || 0)));
+        if (Number.isNaN(buyPrice)) return;
+        const rentPricePerDay = Number(prompt('Rent Price / Day (LKR):', String(item.rentPricePerDay || 0)));
+        if (Number.isNaN(rentPricePerDay)) return;
+        saveItemEdit(STORAGE_KEYS.customGear, 'drio_override_gear_v1', item.id, {
+          name: name.trim(),
+          buyPrice,
+          rentPricePerDay,
+          canBuy: buyPrice > 0,
+          canRent: rentPricePerDay > 0
+        });
+        renderBuyGrid();
+        renderRentGrid();
+        renderAdminLists();
+        return;
+      }
+
+      const editFrame = e.target.closest('[data-edit-frame]');
+      if (editFrame) {
+        const item = getFrameItems().find((x) => x.id === editFrame.dataset.editFrame);
+        if (!item) return;
+        const name = prompt('Frame Name:', item.name || '');
+        if (name === null) return;
+        const size = prompt('Size:', item.size || '');
+        if (size === null) return;
+        const priceLkr = Number(prompt('Price (LKR):', String(item.priceLkr || 0)));
+        if (Number.isNaN(priceLkr)) return;
+        const finish = prompt('Finish Material:', item.finish || '');
+        if (finish === null) return;
+        saveItemEdit(STORAGE_KEYS.customFrames, 'drio_override_frames_v1', item.id, {
+          name: name.trim(),
+          size: size.trim(),
+          priceLkr,
+          finish: finish.trim()
+        });
+        renderFramesGrid();
+        renderAdminLists();
+        return;
+      }
+
+      // Universal Add Frame button handler (matches image_1fb021.png)
+      const addFrameBtn = e.target.closest('#addFrameBtn, button[data-add-frame-submit]');
+      const isAddFrameTextBtn = !addFrameBtn && e.target.closest('button') && /^\s*add frame\s*$/i.test(e.target.closest('button').textContent || '');
+      if (addFrameBtn || isAddFrameTextBtn) {
+        const btn = addFrameBtn || e.target.closest('button');
+        const box = btn.closest('.card, form, section, div') || document;
+        const inputs = Array.from(box.querySelectorAll('input[type="text"], input[type="number"], input:not([type])'));
+        const urlInput = box.querySelector('input[type="url"], input[placeholder*="URL" i]');
+        const textInputs = inputs.filter((inp) => inp !== urlInput);
+        const name = (document.getElementById('newFrameName')?.value || textInputs[0]?.value || '').trim();
+        const size = (document.getElementById('newFrameSize')?.value || textInputs[1]?.value || '').trim();
+        const priceRaw = document.getElementById('newFramePrice')?.value || textInputs[2]?.value || '0';
+        const finish = (document.getElementById('newFrameFinish')?.value || textInputs[3]?.value || '').trim();
+        const urlVal = (document.getElementById('newFrameImageUrl')?.value || urlInput?.value || '').trim();
+        const priceLkr = Number(String(priceRaw).replace(/[^0-9.]/g, '')) || 0;
+        if (!name) return alert('Please enter a frame name.');
+        const newItem = {
+          id: 'frame-' + Date.now(),
+          name,
+          size: size || 'Standard',
+          priceLkr,
+          finish: finish || 'Matte',
+          image: state.newFrameDataUrl || urlVal || 'assets/placeholder-frame.jpg'
+        };
+        const list = loadJson(STORAGE_KEYS.customFrames, []);
+        list.unshift(newItem);
+        saveJson(STORAGE_KEYS.customFrames, list);
+        state.newFrameDataUrl = null;
+        renderFramesGrid();
+        renderAdminLists();
+        alert('Frame added!');
         return;
       }
 
@@ -1288,6 +1426,22 @@
       openBagDrawer();
     });
 
+    document.getElementById('newFramePhotoFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        state.newFrameDataUrl = await compressImage(file, 800, 0.72, 450000);
+      } catch (_) {}
+    });
+    document.querySelectorAll('#adminTabPrints input[type="file"]').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          state.newFrameDataUrl = await compressImage(file, 800, 0.72, 450000);
+        } catch (_) {}
+      });
+    });
     // Frame photo upload
     document.getElementById('frameOrderPhotoFile')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
