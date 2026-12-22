@@ -13,6 +13,13 @@
     googleSheetWebhookUrl: RELAY_URL,
     whatsappRelayUrl: RELAY_URL,
     whatsappOtpVerifyUrl: RELAY_URL,
+    greenApi: {
+      apiUrl: 'https://api.green-api.com',
+      idInstance: '',
+      apiTokenInstance: '',
+      ownerWhatsapp: '94775818552',
+      disableAppsScriptRelay: true
+    },
     firebaseConfig: {
       apiKey: 'AIzaSyAsgPxpcxXnQdPuEEIjivYRUgulODf8DbQ',
       authDomain: 'drio-studio.firebaseapp.com',

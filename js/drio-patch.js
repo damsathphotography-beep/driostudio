@@ -100,67 +100,138 @@
     const cfg = window.DRIO_CONFIG || {};
     const gCfg = cfg.greenApi || {};
     return {
-      idInstance: localStorage.getItem('drio_green_id_v1') || gCfg.idInstance || '',
-      apiTokenInstance: localStorage.getItem('drio_green_token_v1') || gCfg.apiTokenInstance || '',
-      ownerWhatsapp: String(localStorage.getItem('drio_owner_wa_v1') || gCfg.ownerWhatsapp || '94775818552').replace(/[^0-9]/g, ''),
-      relayUrl:
-        localStorage.getItem('drio_wa_relay_v1') ||
-        localStorage.getItem('drio_webhook_v1') ||
-        cfg.whatsappRelayUrl ||
-        cfg.googleSheetWebhookUrl ||
-        ''
+      apiUrl: String(localStorage.getItem('drio_green_api_url_v1') || gCfg.apiUrl || 'https://api.green-api.com').replace(/\/+$/, ''),
+      idInstance: String(localStorage.getItem('drio_green_id_v1') || gCfg.idInstance || '').trim(),
+      apiTokenInstance: String(localStorage.getItem('drio_green_token_v1') || gCfg.apiTokenInstance || '').trim(),
+      ownerWhatsapp: String(localStorage.getItem('drio_owner_wa_v1') || gCfg.ownerWhatsapp || '94775818552').replace(/[^0-9]/g, '')
     };
+  }
+
+  function saveGreenApiConfig(cfgObj) {
+    localStorage.setItem('drio_green_api_url_v1', String(cfgObj.apiUrl || 'https://api.green-api.com').trim());
+    localStorage.setItem('drio_green_id_v1', String(cfgObj.idInstance || '').trim());
+    localStorage.setItem('drio_green_token_v1', String(cfgObj.apiTokenInstance || '').trim());
+    localStorage.setItem('drio_owner_wa_v1', String(cfgObj.ownerWhatsapp || '94775818552').replace(/[^0-9]/g, ''));
   }
 
   async function sendWhatsappAutoMessage(orderRecord) {
     const g = getGreenApiConfig();
+    if (!g.idInstance || !g.apiTokenInstance || !g.ownerWhatsapp) {
+      return { ok: false, reason: 'missing_credentials' };
+    }
+
     const lines = [
       '🛒 *DRIO Studio — New Order*',
       'Order ID: *' + orderRecord.id + '*',
       'Customer: ' + (orderRecord.customerName || '-'),
       'Phone: ' + (orderRecord.customerPhone || '-'),
+      'Email: ' + (orderRecord.customerEmail || '-'),
       'Type: ' + (orderRecord.fulfillment || 'Pickup'),
+      orderRecord.address ? 'Address: ' + orderRecord.address : '',
+      orderRecord.nic ? 'NIC: ' + orderRecord.nic : '',
       'Total: *LKR ' + (Number(orderRecord.totalLkr) || 0).toLocaleString('en-LK') + '*',
       'Items: ' + (orderRecord.items || []).map((i) => i.name + ' x' + (i.qty || 1)).join(', '),
-      orderRecord.hasFramePhoto ? 'Frame Photo: Attached ✅' : ''
+      orderRecord.hasFramePhoto ? 'Frame Photo: Attached ✅' : '',
+      orderRecord.notes ? 'Notes: ' + orderRecord.notes : ''
     ].filter(Boolean);
     const message = lines.join('\n');
 
-    if (g.relayUrl) {
-      try {
-        await fetch(g.relayUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            event: 'NEW_ORDER_WHATSAPP',
-            action: 'notify_order',
-            channel: 'whatsapp_green_api',
-            order: orderRecord,
-            message
-          })
-        });
-      } catch (_) {}
+    try {
+      const endpoint =
+        g.apiUrl +
+        '/waInstance' +
+        encodeURIComponent(g.idInstance) +
+        '/sendMessage/' +
+        encodeURIComponent(g.apiTokenInstance);
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId: g.ownerWhatsapp + '@c.us',
+          message
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, data };
+    } catch (err) {
+      return { ok: false, reason: (err && err.message) || 'network_error' };
     }
+  }
 
-    if (g.idInstance && g.apiTokenInstance && g.ownerWhatsapp) {
-      try {
-        await fetch(
-          'https://api.green-api.com/waInstance' +
-            encodeURIComponent(g.idInstance) +
-            '/sendMessage/' +
-            encodeURIComponent(g.apiTokenInstance),
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chatId: g.ownerWhatsapp + '@c.us',
-              message
-            })
-          }
-        );
-      } catch (_) {}
-    }
+  function injectGreenApiSettingsCard() {
+    const sheetsPane = document.getElementById('adminTabSheets');
+    if (!sheetsPane || document.getElementById('greenApiDirectCard')) return;
+
+    const g = getGreenApiConfig();
+    const card = document.createElement('div');
+    card.id = 'greenApiDirectCard';
+    card.className = 'setup-box';
+    card.style.marginTop = '1.25rem';
+    card.innerHTML = `
+      <h4>Direct Green API WhatsApp Auto-Order (No Apps Script)</h4>
+      <p class="muted">Orders placed on the web will send directly to your WhatsApp via Green API.</p>
+      <div class="form-row">
+        <label>
+          <span>API URL</span>
+          <input type="url" id="greenApiUrlInput" value="${g.apiUrl.replace(/"/g, '&quot;')}" placeholder="https://api.green-api.com" />
+        </label>
+        <label>
+          <span>Owner WhatsApp (Country Code, e.g. 94775818552)</span>
+          <input type="text" id="greenOwnerWaInput" value="${g.ownerWhatsapp.replace(/"/g, '&quot;')}" placeholder="94775818552" />
+        </label>
+      </div>
+      <div class="form-row">
+        <label>
+          <span>idInstance *</span>
+          <input type="text" id="greenIdInstanceInput" value="${g.idInstance.replace(/"/g, '&quot;')}" placeholder="e.g. 7105123456" />
+        </label>
+        <label>
+          <span>apiTokenInstance *</span>
+          <input type="password" id="greenApiTokenInput" value="${g.apiTokenInstance.replace(/"/g, '&quot;')}" placeholder="Your Green API token" />
+        </label>
+      </div>
+      <div class="admin-btn-row" style="margin-top:0.75rem;">
+        <button type="button" class="btn btn-primary" id="saveGreenApiBtn">Save Green API</button>
+        <button type="button" class="btn btn-outline" id="testGreenApiBtn">Send Test WhatsApp</button>
+      </div>
+      <p class="admin-status-msg" id="greenApiStatusMsg"></p>
+    `;
+    sheetsPane.appendChild(card);
+
+    document.getElementById('saveGreenApiBtn')?.addEventListener('click', () => {
+      saveGreenApiConfig({
+        apiUrl: document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com',
+        idInstance: document.getElementById('greenIdInstanceInput')?.value || '',
+        apiTokenInstance: document.getElementById('greenApiTokenInput')?.value || '',
+        ownerWhatsapp: document.getElementById('greenOwnerWaInput')?.value || '94775818552'
+      });
+      const msg = document.getElementById('greenApiStatusMsg');
+      if (msg) msg.textContent = 'Green API settings saved in this browser.';
+    });
+
+    document.getElementById('testGreenApiBtn')?.addEventListener('click', async () => {
+      saveGreenApiConfig({
+        apiUrl: document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com',
+        idInstance: document.getElementById('greenIdInstanceInput')?.value || '',
+        apiTokenInstance: document.getElementById('greenApiTokenInput')?.value || '',
+        ownerWhatsapp: document.getElementById('greenOwnerWaInput')?.value || '94775818552'
+      });
+      const msg = document.getElementById('greenApiStatusMsg');
+      if (msg) msg.textContent = 'Sending test WhatsApp...';
+      const out = await sendWhatsappAutoMessage({
+        id: 'TEST-' + Date.now().toString().slice(-4),
+        customerName: 'Test Order',
+        customerPhone: '0775818552',
+        fulfillment: 'Direct Green API Test',
+        totalLkr: 0,
+        items: [{ name: 'Test Item', qty: 1 }]
+      });
+      if (msg) {
+        msg.textContent = out.ok
+          ? 'Test WhatsApp sent! idMessage: ' + ((out.data && out.data.idMessage) || 'OK')
+          : 'Failed (' + (out.reason || 'check CORS/instance/token') + ')';
+      }
+    });
   }
 
   function getDbIfReady() {
@@ -291,7 +362,10 @@
         localOrders.unshift(orderRecord);
         writeJsonSafe(LOCAL_ORDERS_KEY, localOrders);
 
-        await sendWhatsappAutoMessage(orderRecord);
+        const waRes = await sendWhatsappAutoMessage(orderRecord);
+        if (!waRes.ok && waRes.reason === 'missing_credentials') {
+          console.warn('Green API credentials not set yet in Control Panel -> Sheet Sync.');
+        }
 
         writeJsonSafe('drio_bag_v1', []);
         const badge = document.getElementById('bagCountBadge');
@@ -344,6 +418,7 @@
     bindUploaders();
     bindCheckoutFallback();
     bindOwnerOrderStatusSync();
+    injectGreenApiSettingsCard();
   }
 
   if (document.readyState === 'loading') {
