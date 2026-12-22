@@ -1705,8 +1705,9 @@
       <h3 id="orderChatTitle">Order Chat</h3>
       <p class="modal-sub" id="orderChatSubtitle">Messages sync in real time and email alerts are sent to the studio owner.</p>
       <div id="orderChatMessages" style="display:flex;flex-direction:column;gap:0.5rem;max-height:290px;overflow:auto;padding:0.6rem;border:1px solid var(--border-color,#333);border-radius:10px;background:rgba(0,0,0,0.04);margin-bottom:0.75rem;"></div>
-      <form id="orderChatForm" style="display:flex;gap:0.5rem;">
-        <input type="text" id="orderChatInput" required placeholder="Type your message..." style="flex:1;" />
+      <form id="orderChatForm" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="orderChatImageInput" accept="image/*" style="max-width:165px;font-size:12px;" title="Attach photo" />
+        <input type="text" id="orderChatInput" placeholder="Type your message..." style="flex:1;min-width:140px;" />
         <button type="submit" class="btn btn-primary btn-sm">Send</button>
       </form>
     </div>
@@ -1719,8 +1720,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
-  <script src="js/data.js?v=25"></script>
-  <script src="js/app.js?v=25"></script>
+  <script src="js/data.js?v=26"></script>
+  <script src="js/app.js?v=26"></script>
   <script src="js/drio-patch.js?v=26"></script>
 
   <script id="drio-inline-guard">
