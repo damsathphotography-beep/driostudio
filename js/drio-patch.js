@@ -96,12 +96,22 @@
     });
   }
 
+  function normalizeGreenApiUrl(raw) {
+    const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+    if (!cleaned || cleaned.includes('api.greena') || /^https?:\/\/\d+\.api\./i.test(cleaned)) {
+      return 'https://api.green-api.com';
+    }
+    return cleaned;
+  }
+
   function getGreenApiConfig() {
     const cfg = window.DRIO_CONFIG || {};
     const gCfg = cfg.greenApi || {};
+    const rawId = String(localStorage.getItem('drio_green_id_v1') || gCfg.idInstance || '').trim();
+    const digitsId = rawId.includes('@') ? '' : rawId.replace(/[^0-9]/g, '');
     return {
-      apiUrl: String(localStorage.getItem('drio_green_api_url_v1') || gCfg.apiUrl || 'https://api.green-api.com').replace(/\/+$/, ''),
-      idInstance: String(localStorage.getItem('drio_green_id_v1') || gCfg.idInstance || '').trim(),
+      apiUrl: normalizeGreenApiUrl(localStorage.getItem('drio_green_api_url_v1') || gCfg.apiUrl || 'https://api.green-api.com'),
+      idInstance: digitsId,
       apiTokenInstance: String(localStorage.getItem('drio_green_token_v1') || gCfg.apiTokenInstance || '').trim(),
       ownerWhatsapp: String(localStorage.getItem('drio_owner_wa_v1') || gCfg.ownerWhatsapp || '94775818552').replace(/[^0-9]/g, '')
     };
@@ -152,7 +162,7 @@
         })
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, data };
+      return { ok: res.ok, status: res.status, data };
     } catch (err) {
       return { ok: false, reason: (err && err.message) || 'network_error' };
     }
@@ -199,22 +209,36 @@
     sheetsPane.appendChild(card);
 
     document.getElementById('saveGreenApiBtn')?.addEventListener('click', () => {
+      const rawIdVal = (document.getElementById('greenIdInstanceInput')?.value || '').trim();
+      const cleanIdVal = rawIdVal.includes('@') ? '' : rawIdVal.replace(/[^0-9]/g, '');
+      const cleanUrlVal = normalizeGreenApiUrl(document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com');
+      const cleanWaVal = (document.getElementById('greenOwnerWaInput')?.value || '94775818552').replace(/[^0-9]/g, '');
+      if (document.getElementById('greenApiUrlInput')) document.getElementById('greenApiUrlInput').value = cleanUrlVal;
+      if (document.getElementById('greenIdInstanceInput')) document.getElementById('greenIdInstanceInput').value = cleanIdVal;
+      if (document.getElementById('greenOwnerWaInput')) document.getElementById('greenOwnerWaInput').value = cleanWaVal;
       saveGreenApiConfig({
-        apiUrl: document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com',
-        idInstance: document.getElementById('greenIdInstanceInput')?.value || '',
-        apiTokenInstance: document.getElementById('greenApiTokenInput')?.value || '',
-        ownerWhatsapp: document.getElementById('greenOwnerWaInput')?.value || '94775818552'
+        apiUrl: cleanUrlVal,
+        idInstance: cleanIdVal,
+        apiTokenInstance: (document.getElementById('greenApiTokenInput')?.value || '').trim(),
+        ownerWhatsapp: cleanWaVal
       });
       const msg = document.getElementById('greenApiStatusMsg');
       if (msg) msg.textContent = 'Green API settings saved in this browser.';
     });
 
     document.getElementById('testGreenApiBtn')?.addEventListener('click', async () => {
+      const rawIdVal = (document.getElementById('greenIdInstanceInput')?.value || '').trim();
+      const cleanIdVal = rawIdVal.includes('@') ? '' : rawIdVal.replace(/[^0-9]/g, '');
+      const cleanUrlVal = normalizeGreenApiUrl(document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com');
+      const cleanWaVal = (document.getElementById('greenOwnerWaInput')?.value || '94775818552').replace(/[^0-9]/g, '');
+      if (document.getElementById('greenApiUrlInput')) document.getElementById('greenApiUrlInput').value = cleanUrlVal;
+      if (document.getElementById('greenIdInstanceInput')) document.getElementById('greenIdInstanceInput').value = cleanIdVal;
+      if (document.getElementById('greenOwnerWaInput')) document.getElementById('greenOwnerWaInput').value = cleanWaVal;
       saveGreenApiConfig({
-        apiUrl: document.getElementById('greenApiUrlInput')?.value || 'https://api.green-api.com',
-        idInstance: document.getElementById('greenIdInstanceInput')?.value || '',
-        apiTokenInstance: document.getElementById('greenApiTokenInput')?.value || '',
-        ownerWhatsapp: document.getElementById('greenOwnerWaInput')?.value || '94775818552'
+        apiUrl: cleanUrlVal,
+        idInstance: cleanIdVal,
+        apiTokenInstance: (document.getElementById('greenApiTokenInput')?.value || '').trim(),
+        ownerWhatsapp: cleanWaVal
       });
       const msg = document.getElementById('greenApiStatusMsg');
       if (msg) msg.textContent = 'Sending test WhatsApp...';
@@ -232,6 +256,18 @@
           : 'Failed (' + (out.reason || 'check CORS/instance/token') + ')';
       }
     });
+  }
+
+
+  function refreshOrdersLiveUi() {
+    try {
+      if (typeof window.renderOwnerOrders === 'function') window.renderOwnerOrders();
+      if (typeof window.renderAdminOrders === 'function') window.renderAdminOrders();
+      if (typeof window.renderOwnerDashboard === 'function') window.renderOwnerDashboard();
+      window.dispatchEvent(new CustomEvent('drio:orders-updated'));
+    } catch (e) {
+      console.warn('Orders live UI refresh skipped:', e);
+    }
   }
 
   function getDbIfReady() {
@@ -419,6 +455,16 @@
     bindCheckoutFallback();
     bindOwnerOrderStatusSync();
     injectGreenApiSettingsCard();
+    window.addEventListener('storage', (ev) => {
+      if (!ev || !ev.key) return;
+      if (/order|drio/i.test(ev.key)) refreshOrdersLiveUi();
+    });
+    if (!window.__drioOrdersPollTimer) {
+      window.__drioOrdersPollTimer = setInterval(() => {
+        const panel = document.getElementById('ownerControlPanel') || document.querySelector('[data-admin-orders]');
+        if (panel && panel.offsetParent !== null) refreshOrdersLiveUi();
+      }, 4000);
+    }
   }
 
   if (document.readyState === 'loading') {
