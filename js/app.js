@@ -57,6 +57,7 @@
     newGearDataUrl: null,
     newFrameDataUrl: null,
     newPhotoDataUrl: null,
+    chatImageDataUrl: null,
     waOtpPhone: '',
     waOtpExpiresAt: 0,
     waOtpVerified: false,
@@ -67,6 +68,31 @@
     cloudFrames: [],
     catalogUnsubscribes: []
   };
+
+  function compressChatImage(file, maxDim, quality) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('No file'));
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rawUrl = String(reader.result || '');
+        if (!file.type || !file.type.startsWith('image/')) return resolve(rawUrl);
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, (maxDim || 960) / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality || 0.65));
+        };
+        img.onerror = () => resolve(rawUrl);
+        img.src = rawUrl;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
 
   function escapeHtml(value) {
     var safe = value === null || value === undefined ? '' : value;
@@ -875,8 +901,11 @@
     tbody.innerHTML = merged
       .map((o) => {
         const photoBadge = o.framePhotoDataUrl
-          ? `<br/><a href="${escapeHtml(o.framePhotoDataUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:#22c55e;">🖼️ View Frame Photo</a>`
-          : (o.hasFramePhoto ? '<br/><small class="muted">🖼️ Frame Photo Attached</small>' : '');
+          ? `<div style="margin-top:6px;">
+               <img src="${escapeHtml(o.framePhotoDataUrl)}" alt="Frame Photo" style="width:90px;height:90px;object-fit:cover;border-radius:8px;border:1px solid #334155;display:block;margin-bottom:4px;" />
+               <a href="${escapeHtml(o.framePhotoDataUrl)}" download="${escapeHtml(o.framePhotoName || (o.id + '-frame.jpg'))}" class="btn btn-outline btn-sm" style="font-size:11px;padding:3px 8px;">⬇️ Download Photo</a>
+             </div>`
+          : (o.hasFramePhoto ? '<br/><small class="muted">🖼️ Frame Photo Attached (Not synced)</small>' : '');
         const itemsText = (o.items || []).map((i) => escapeHtml(i.name + ' ×' + (i.qty || 1))).join(', ');
         const timeText = o.createdAtIso ? escapeHtml(String(o.createdAtIso).slice(0, 16).replace('T', ' ')) : '-';
         return `<tr>
@@ -1008,6 +1037,7 @@
               return `<div class="chat-msg" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;background:${isMe ? 'rgba(59,130,246,0.14)' : 'rgba(148,163,184,0.14)'};text-align:${isMe ? 'right' : 'left'};">
                 <small style="opacity:0.75;display:block;"><strong>${escapeHtml(m.senderRole === 'owner' ? 'Studio Owner' : m.senderEmail || 'Customer')}</strong></small>
                 ${m.text ? `<div>${escapeHtml(m.text)}</div>` : ''}
+                ${m.imageDataUrl ? `<div style="margin-top:6px;"><img src="${escapeHtml(m.imageDataUrl)}" alt="Chat photo" style="max-width:180px;border-radius:8px;display:block;${isMe ? 'margin-left:auto;' : ''}" /><a href="${escapeHtml(m.imageDataUrl)}" download="chat-photo-${escapeHtml(d.id)}.jpg" style="font-size:11px;display:inline-block;margin-top:3px;">⬇️ Download</a></div>` : ''}
               </div>`;
             })
             .join('');
@@ -1511,20 +1541,43 @@
       renderAdminLists();
     });
 
+    document.getElementById('orderChatImageInput')?.addEventListener('change', async (e) => {
+      const file = e.target && e.target.files && e.target.files[0];
+      if (!file) {
+        state.chatImageDataUrl = null;
+        return;
+      }
+      try {
+        const dataUrl = await compressChatImage(file, 960, 0.65);
+        state.chatImageDataUrl = dataUrl.length < 750000 ? dataUrl : null;
+        if (!state.chatImageDataUrl) {
+          alert('Photo එක Firestore limit එකට වඩා ලොකුයි. පොඩි photo එකක් තෝරන්න.');
+        }
+      } catch (_) {
+        state.chatImageDataUrl = null;
+      }
+    });
+
     document.getElementById('orderChatForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!fb || !state.currentUser || !state.activeChatOrderId) return;
       const input = document.getElementById('orderChatInput');
+      const imgInput = document.getElementById('orderChatImageInput');
       const text = input ? input.value.trim() : '';
-      if (!text) return;
-      await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add({
+      const imageDataUrl = state.chatImageDataUrl || '';
+      if (!text && !imageDataUrl) return;
+      const payload = {
         senderUid: state.currentUser.uid,
         senderEmail: state.currentUser.email || '',
         senderRole: state.isOwner ? 'owner' : 'customer',
         text,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+      };
+      if (imageDataUrl) payload.imageDataUrl = imageDataUrl;
+      await fb.db.collection('orderChats').doc(state.activeChatOrderId).collection('messages').add(payload);
       if (input) input.value = '';
+      if (imgInput) imgInput.value = '';
+      state.chatImageDataUrl = null;
     });
 
 
