@@ -32,13 +32,13 @@
         if (!file.type || !file.type.startsWith('image/')) return resolve(rawUrl);
         const img = new Image();
         img.onload = () => {
-          const scale = Math.min(1, (maxDim || 1280) / Math.max(img.width || 1, img.height || 1));
+          const scale = Math.min(1, (maxDim || 960) / Math.max(img.width || 1, img.height || 1));
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', quality || 0.82));
+          resolve(canvas.toDataURL('image/jpeg', quality || 0.65));
         };
         img.onerror = () => resolve(rawUrl);
         img.src = rawUrl;
