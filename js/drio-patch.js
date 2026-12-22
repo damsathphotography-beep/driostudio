@@ -32,13 +32,13 @@
         if (!file.type || !file.type.startsWith('image/')) return resolve(rawUrl);
         const img = new Image();
         img.onload = () => {
-          const scale = Math.min(1, (maxDim || 960) / Math.max(img.width || 1, img.height || 1));
+          const scale = Math.min(1, (maxDim || 1280) / Math.max(img.width || 1, img.height || 1));
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', quality || 0.65));
+          resolve(canvas.toDataURL('image/jpeg', quality || 0.82));
         };
         img.onerror = () => resolve(rawUrl);
         img.src = rawUrl;
@@ -330,7 +330,7 @@
 
       const db = getDbIfReady();
       const user = getAuthUserIfReady();
-      const ownerEmail = String((window.DRIO_CONFIG && window.DRIO_CONFIG.ownerEmail) || 'damsathphotography@gmail.com').toLowerCase();
+      const ownerEmail = String((window.DRIO_CONFIG && window.DRIO_CONFIG.ownerEmail) || 'dristudioo@gmail.com').toLowerCase();
       if (db && user && String(user.email || '').toLowerCase() === ownerEmail) {
         db.collection('orders')
           .doc(oid)

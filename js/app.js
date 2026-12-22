@@ -12,7 +12,7 @@
   'use strict';
 
   const cfg = window.DRIO_CONFIG || {};
-  const OWNER_EMAIL = (cfg.ownerEmail || 'damsathphotography@gmail.com').toLowerCase().trim();
+  const OWNER_EMAIL = (cfg.ownerEmail || 'dristudioo@gmail.com').toLowerCase().trim();
   const STORAGE_KEYS = {
     theme: 'drio_theme_v1',
     lang: 'drio_lang_v1',

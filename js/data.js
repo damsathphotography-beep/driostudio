@@ -8,7 +8,7 @@
     'https://script.google.com/macros/s/AKfycbzz7DzMO6gl91qjJXs4CSvQaFRQuY4G964iLtPN0Ya7nGIimjFirrpyo6RauTVP6cXTlA/exec';
 
   window.DRIO_CONFIG = {
-    ownerEmail: 'damsathphotography@gmail.com',
+    ownerEmail: 'dristudioo@gmail.com',
     whatsappNumber: '94775818552',
     googleSheetWebhookUrl: RELAY_URL,
     whatsappRelayUrl: RELAY_URL,
