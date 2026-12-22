@@ -330,7 +330,7 @@
 
       const db = getDbIfReady();
       const user = getAuthUserIfReady();
-      const ownerEmail = String((window.DRIO_CONFIG && window.DRIO_CONFIG.ownerEmail) || 'dristudioo@gmail.com').toLowerCase();
+      const ownerEmail = String((window.DRIO_CONFIG && window.DRIO_CONFIG.ownerEmail) || 'driostudioo@gmail.com').toLowerCase();
       if (db && user && String(user.email || '').toLowerCase() === ownerEmail) {
         db.collection('orders')
           .doc(oid)
